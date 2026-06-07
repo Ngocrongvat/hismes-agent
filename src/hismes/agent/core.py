@@ -57,6 +57,18 @@ class Agent:
         # Consolidation: tool consolidate_memory (dedup + forget)
         from ..memory.consolidate import register_consolidate_tool
         register_consolidate_tool(self.tools, self.store)
+        # Memory graph: remember_linked / related_memories
+        from ..memory.graph import register_graph_tools
+        register_graph_tools(self.tools, self.store)
+        # Multi-step planner: plan_and_execute
+        from .planner import register_planner_tool
+        register_planner_tool(self)
+        # Observability: tracer span cho mỗi LLM/tool call
+        from ..obs.tracer import Tracer
+        self.tracer = Tracer()
+        # Plugins: nạp tool từ thư mục ngoài (data_dir/plugins + ./plugins)
+        from .plugins import load_plugins
+        self.plugins = load_plugins(self)
         # Cron bền vững: job dạng prompt, lưu ra đĩa, tự khôi phục khi khởi động
         from ..scheduler.cron import Scheduler
         self.scheduler = Scheduler(
@@ -94,10 +106,11 @@ class Agent:
         final_text = ""
 
         for _ in range(self.config.max_tool_iterations):
-            result = self.provider.chat(
-                messages, tools=tool_schemas, model=self.config.model,
-                temperature=self.config.temperature,
-            )
+            with self.tracer.span("llm.chat", kind="llm", model=self.config.model):
+                result = self.provider.chat(
+                    messages, tools=tool_schemas, model=self.config.model,
+                    temperature=self.config.temperature,
+                )
             if not result.wants_tools:
                 final_text = result.text
                 emit(AgentEvent("text", {"text": final_text}))
@@ -120,7 +133,8 @@ class Agent:
                 if tool and tool.dangerous and not self.permission_cb(tc.name, tc.arguments):
                     output = {"error": "permission denied by user"}
                 else:
-                    output = self.tools.call(tc.name, tc.arguments)
+                    with self.tracer.span(f"tool.{tc.name}", kind="tool"):
+                        output = self.tools.call(tc.name, tc.arguments)
 
                 emit(AgentEvent("tool_result", {"name": tc.name, "output": output}))
                 messages.append({
@@ -212,6 +226,9 @@ class Agent:
             "tools": len(self.tools),
             "skills": len(self.skills.all()),
             "cron_jobs": len(self.scheduler.list()),
+            "plugins": list(self.plugins),
+            "memory_links": self.store.link_count(),
+            "trace": self.tracer.stats(),
             "memory": self.store.stats(),
         }
 

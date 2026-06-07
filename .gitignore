@@ -18,7 +18,10 @@ htmlcov/
 
 # Hermes runtime data (memory db, runtime config, learned skills)
 .hermes/
+.hismes/
 *.db
+*.db-wal
+*.db-shm
 data/
 
 # IDE / OS

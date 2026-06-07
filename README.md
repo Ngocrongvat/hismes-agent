@@ -87,6 +87,46 @@ PYTHONPATH=src python -m hismes.cli.main eval     # tỉ lệ đạt + thời gi
 Bộ test offline đo năng lực lõi (remember/recall, dùng tool, RAG). Mở rộng bằng
 `EvalHarness([EvalCase(...)])`.
 
+## Memory graph (liên kết tri thức)
+
+```python
+a = agent.store.remember("Hà Nội là thủ đô Việt Nam")
+agent.tools.call("remember_linked", {"content": "Việt Nam ở Đông Nam Á"})  # tự liên kết
+agent.tools.call("related_memories", {"memory_id": a})                       # memory liên quan
+```
+
+Memory mới tự liên kết với láng giềng ngữ nghĩa (cosine ≥ ngưỡng) tạo mạng lưới
+liên tưởng. Tools: `remember_linked`, `related_memories`.
+
+## Multi-step planner
+
+```python
+from hismes.agent.planner import Planner
+pr = Planner(agent).execute("nghiên cứu thị trường và viết báo cáo sau đó gửi email")
+print(pr.steps, pr.outputs)
+```
+
+Chia mục tiêu thành bước (LLM nếu có, heuristic nếu không) rồi thực thi tuần tự.
+Tool `plan_and_execute` (có guard chống lồng).
+
+## Observability / tracing
+
+Mỗi LLM/tool call được ghi span (tên, thời lượng, lỗi). Xem qua `agent.tracer.recent()`,
+`agent.stats()["trace"]`, hoặc endpoint web `GET /api/traces`.
+
+## Plugin system
+
+Thả file `.py` vào `plugins/` (hoặc `<data_dir>/plugins/`):
+
+```python
+from hismes.tools.registry import tool
+@tool("reverse_text", "Đảo chuỗi", {"type":"object","properties":{"text":{"type":"string"}},"required":["text"]})
+def reverse_text(text): return {"reversed": text[::-1]}
+# hoặc: def register(registry, agent): registry.add(Tool(...))
+```
+
+Tự nạp lúc khởi động; thấy trong `agent.plugins`. Có sẵn `plugins/example_plugin.py`.
+
 ## Web auth (multi-user)
 
 ```bash
@@ -169,7 +209,11 @@ bền vững trong volume `hismes-data` (memory DB + skill học được).
 |---|---|---|
 | Agent core | `src/hismes/agent/core.py` | Conversation loop + tool execution + memory |
 | Providers | `src/hismes/providers/` | OpenAI-compatible + Echo fallback (model-flexible) |
-| Memory | `src/hismes/memory/store.py` | SQLite FTS5 + **semantic vector** (hybrid recall) |
+| Memory | `src/hismes/memory/store.py` | SQLite FTS5 + **semantic vector** + **graph links** (per-thread conn, WAL) |
+| Memory graph | `src/hismes/memory/graph.py` | Tự liên kết memory tương đồng; duyệt quan hệ |
+| Planner | `src/hismes/agent/planner.py` | Chia mục tiêu → bước, thực thi tuần tự |
+| Observability | `src/hismes/obs/tracer.py` | Tracing span cho LLM/tool call |
+| Plugins | `src/hismes/agent/plugins.py` | Nạp tool từ thư mục ngoài (.py) |
 | Embeddings | `src/hismes/memory/embeddings.py` | Hashing (offline) / OpenAI `/embeddings`; cosine |
 | Consolidation | `src/hismes/memory/consolidate.py` | Dedup gần trùng + quên dần (giữ tag bảo vệ) |
 | Eval | `src/hismes/eval/harness.py` | Bộ test đo chất lượng agent (offline) |
@@ -202,7 +246,7 @@ print(agent.stats())
 ## Kiểm thử
 
 ```bash
-PYTHONPATH=src python -m pytest tests/ -q     # 58 test, offline
+PYTHONPATH=src python -m pytest tests/ -q     # 73 test, offline
 ```
 
 ## Giấy phép

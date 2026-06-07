@@ -10,6 +10,7 @@ Toàn bộ dùng sqlite3 stdlib — không phụ thuộc ngoài.
 from __future__ import annotations
 
 import sqlite3
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,11 +28,27 @@ class Memory:
 class MemoryStore:
     def __init__(self, db_path: str, embedder=None):
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(db_path, check_same_thread=False)
-        self.db.row_factory = sqlite3.Row
+        self._db_path = db_path
+        # Mỗi thread (subagent/gateway) một connection riêng tới cùng file →
+        # không chia sẻ con trỏ giữa các thread. WAL + busy_timeout cho ghi đồng thời.
+        self._local = threading.local()
         self.embedder = embedder            # nếu có → bật semantic vector search
         self._fts = self._detect_fts5()
         self._init_schema()
+
+    @property
+    def db(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(self._db_path, check_same_thread=False, timeout=30)
+            conn.row_factory = sqlite3.Row
+            try:
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA busy_timeout=30000")
+            except sqlite3.OperationalError:
+                pass
+            self._local.conn = conn
+        return conn
 
     def _detect_fts5(self) -> bool:
         try:
@@ -53,6 +70,9 @@ class MemoryStore:
             key TEXT PRIMARY KEY, value TEXT, updated_at REAL)""")
         c.execute("""CREATE TABLE IF NOT EXISTS memory_vectors(
             memory_id INTEGER PRIMARY KEY, vector TEXT)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS memory_links(
+            src INTEGER, dst INTEGER, relation TEXT DEFAULT 'related',
+            weight REAL DEFAULT 1.0, PRIMARY KEY(src, dst, relation))""")
         if self._fts:
             c.execute("""CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts
                 USING fts5(content, tags, content='memories', content_rowid='id')""")
@@ -149,6 +169,35 @@ class MemoryStore:
         ).fetchall()
         return [Memory(r["id"], r["content"], r["tags"], r["created_at"]) for r in rows]
 
+    # ── Graph / linking ──
+    def link(self, src: int, dst: int, relation: str = "related", weight: float = 1.0) -> None:
+        if src == dst:
+            return
+        self.db.execute(
+            "INSERT OR REPLACE INTO memory_links(src, dst, relation, weight) VALUES(?,?,?,?)",
+            (src, dst, relation, weight))
+        # liên kết hai chiều cho 'related'
+        if relation == "related":
+            self.db.execute(
+                "INSERT OR REPLACE INTO memory_links(src, dst, relation, weight) VALUES(?,?,?,?)",
+                (dst, src, relation, weight))
+        self.db.commit()
+
+    def related(self, memory_id: int, limit: int = 5) -> list[Memory]:
+        rows = self.db.execute(
+            """SELECT m.id, m.content, m.tags, m.created_at, l.weight, l.relation
+               FROM memory_links l JOIN memories m ON m.id = l.dst
+               WHERE l.src = ? ORDER BY l.weight DESC LIMIT ?""",
+            (memory_id, limit)).fetchall()
+        out = []
+        for r in rows:
+            m = Memory(r["id"], r["content"], r["tags"], r["created_at"], r["weight"])
+            out.append(m)
+        return out
+
+    def link_count(self) -> int:
+        return self.db.execute("SELECT COUNT(*) c FROM memory_links").fetchone()["c"]
+
     # ── Messages (session) ──
     def log_message(self, session: str, role: str, content: str) -> None:
         cur = self.db.execute(
@@ -209,4 +258,7 @@ class MemoryStore:
         }
 
     def close(self) -> None:
-        self.db.close()
+        conn = getattr(self._local, "conn", None)
+        if conn is not None:
+            conn.close()
+            self._local.conn = None

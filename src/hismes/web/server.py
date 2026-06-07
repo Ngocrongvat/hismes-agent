@@ -125,6 +125,8 @@ def make_handler(agent, auth_token: str | None = None):
                                    for s in agent.skills.all()])
             if route == "/api/tools":
                 return self._json([{"name": n} for n in agent.tools.names()])
+            if route == "/api/traces":
+                return self._json(agent.tracer.recent(limit=50))
             if route == "/api/search":
                 qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                 q = (qs.get("q", [""])[0]).strip()
