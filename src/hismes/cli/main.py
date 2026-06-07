@@ -6,8 +6,10 @@ Lệnh:
     hismes stats        # thống kê
     hismes skills       # liệt kê skill
     hismes config       # xem cấu hình hiện tại
-    hismes web [port]   # Web dashboard (mặc định :8800)
-    hismes gateway      # Gateway Telegram (cần env TELEGRAM_TOKEN)
+    hismes web [port]   # Web dashboard (mặc định :8800, HISMES_WEB_TOKEN để bật auth)
+    hismes gateway      # Gateway đa kênh (Telegram/Discord/Slack/Signal/WhatsApp)
+    hismes eval         # Chạy bộ eval đo chất lượng agent
+    hismes consolidate  # Dọn bộ nhớ (dedup + forget)
 """
 
 from __future__ import annotations
@@ -110,10 +112,22 @@ def main(argv: list[str] | None = None) -> int:
     elif cmd == "config":
         print(f"provider={config.provider} base_url={config.base_url} model={config.model} "
               f"key={'set' if config.api_key else 'MISSING'} data_dir={config.data_dir}")
+    elif cmd == "eval":
+        import json
+        from ..eval.harness import default_suite
+        report = default_suite().run(agent)
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        agent.close()
+        return 0 if report["passed"] == report["total"] else 1
+    elif cmd == "consolidate":
+        import json
+        from ..memory.consolidate import Consolidator
+        print(json.dumps(Consolidator(agent.store).run(), ensure_ascii=False))
     elif cmd == "web":
+        import os
         from ..web.server import serve, DEFAULT_PORT
         port = int(argv[1]) if len(argv) > 1 else DEFAULT_PORT
-        serve(agent, port=port)
+        serve(agent, port=port, auth_token=os.getenv("HISMES_WEB_TOKEN") or None)
     elif cmd == "gateway":
         import os
         from ..gateway import (Gateway, TelegramChannel, DiscordChannel,

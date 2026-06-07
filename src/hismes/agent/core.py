@@ -39,7 +39,9 @@ class Agent:
         permission_cb: PermissionCB | None = None,
     ):
         self.config = config or Config.load()
-        self.store = MemoryStore(f"{self.config.data_dir}/hismes.db")
+        from ..memory.embeddings import build_embedder
+        self.store = MemoryStore(f"{self.config.data_dir}/hismes.db",
+                                 embedder=build_embedder(self.config))
         self.tools = ToolRegistry()
         register_builtin(self.tools, store=self.store, workdir=self.config.data_dir)
         self.skills = SkillLibrary(f"{self.config.data_dir}/skills")
@@ -52,6 +54,9 @@ class Agent:
         # RAG: tool ingest_text / ingest_file → chunk vào memory, recall qua FTS5
         from ..memory.ingest import register_ingest_tools
         register_ingest_tools(self.tools, self.store)
+        # Consolidation: tool consolidate_memory (dedup + forget)
+        from ..memory.consolidate import register_consolidate_tool
+        register_consolidate_tool(self.tools, self.store)
         # Cron bền vững: job dạng prompt, lưu ra đĩa, tự khôi phục khi khởi động
         from ..scheduler.cron import Scheduler
         self.scheduler = Scheduler(

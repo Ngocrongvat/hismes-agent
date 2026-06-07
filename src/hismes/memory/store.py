@@ -25,10 +25,11 @@ class Memory:
 
 
 class MemoryStore:
-    def __init__(self, db_path: str):
+    def __init__(self, db_path: str, embedder=None):
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(db_path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
+        self.embedder = embedder            # nếu có → bật semantic vector search
         self._fts = self._detect_fts5()
         self._init_schema()
 
@@ -50,6 +51,8 @@ class MemoryStore:
             session TEXT, role TEXT, content TEXT, created_at REAL)""")
         c.execute("""CREATE TABLE IF NOT EXISTS profile(
             key TEXT PRIMARY KEY, value TEXT, updated_at REAL)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS memory_vectors(
+            memory_id INTEGER PRIMARY KEY, vector TEXT)""")
         if self._fts:
             c.execute("""CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts
                 USING fts5(content, tags, content='memories', content_rowid='id')""")
@@ -67,8 +70,43 @@ class MemoryStore:
         if self._fts:
             self.db.execute("INSERT INTO memories_fts(rowid, content, tags) VALUES(?,?,?)",
                             (rid, content, tags))
+        if self.embedder is not None:
+            import json as _json
+            vec = self.embedder.embed(content)
+            self.db.execute("INSERT OR REPLACE INTO memory_vectors(memory_id, vector) VALUES(?,?)",
+                            (rid, _json.dumps(vec)))
         self.db.commit()
         return rid
+
+    def semantic_recall(self, query: str, limit: int = 5) -> list[Memory]:
+        """Tìm theo độ tương đồng vector (cosine). Cần embedder."""
+        if self.embedder is None or not (query or "").strip():
+            return []
+        import json as _json
+        from .embeddings import cosine
+        qv = self.embedder.embed(query)
+        rows = self.db.execute(
+            """SELECT m.id, m.content, m.tags, m.created_at, v.vector
+               FROM memory_vectors v JOIN memories m ON m.id = v.memory_id""").fetchall()
+        scored = []
+        for r in rows:
+            try:
+                sim = cosine(qv, _json.loads(r["vector"]))
+            except (ValueError, TypeError):
+                continue
+            scored.append(Memory(r["id"], r["content"], r["tags"], r["created_at"], sim))
+        scored.sort(key=lambda m: m.score, reverse=True)
+        return scored[:limit]
+
+    def hybrid_recall(self, query: str, limit: int = 5) -> list[Memory]:
+        """Kết hợp FTS5 (từ khóa) + semantic (vector); gộp & khử trùng theo id."""
+        seen: dict[int, Memory] = {}
+        for m in self.recall(query, limit=limit):
+            seen[m.id] = m
+        for m in self.semantic_recall(query, limit=limit):
+            if m.id not in seen:
+                seen[m.id] = m
+        return list(seen.values())[:limit]
 
     def recall(self, query: str, limit: int = 5) -> list[Memory]:
         query = (query or "").strip()

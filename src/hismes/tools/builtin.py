@@ -104,7 +104,7 @@ def register_builtin(registry: ToolRegistry, store=None, workdir: str = ".") -> 
             return {"ok": True, "id": rid}
 
         def recall(query: str, limit: int = 5) -> dict:
-            hits = store.recall(query, limit)
+            hits = store.hybrid_recall(query, limit)   # FTS5 + semantic vector
             return {"results": [{"content": m.content, "tags": m.tags, "score": round(m.score, 3)}
                                 for m in hits]}
 

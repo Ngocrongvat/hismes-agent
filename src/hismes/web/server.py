@@ -22,10 +22,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 DEFAULT_PORT = 8800
 
 
-def make_handler(agent):
+def make_handler(agent, auth_token: str | None = None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):  # tắt log ồn ào
             pass
+
+        def _authorized(self) -> bool:
+            if not auth_token:
+                return True
+            # Header Authorization: Bearer <token> hoặc ?token= (cho EventSource)
+            hdr = self.headers.get("Authorization", "")
+            if hdr.startswith("Bearer ") and hdr[7:] == auth_token:
+                return True
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            return qs.get("token", [""])[0] == auth_token
 
         def _json(self, obj, code=200):
             body = json.dumps(obj, ensure_ascii=False).encode()
@@ -97,22 +107,25 @@ def make_handler(agent):
                 pass
 
         def do_GET(self):
-            if self.path == "/" or self.path.startswith("/?"):
+            route = self.path.split("?", 1)[0]   # bỏ query để so khớp endpoint
+            if route == "/":
                 return self._html(PAGE)
-            if self.path.startswith("/api/chat/stream"):
+            if route.startswith("/api/") and not self._authorized():
+                return self._json({"error": "unauthorized"}, 401)
+            if route == "/api/chat/stream":
                 qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                 return self._sse_chat(qs)
-            if self.path == "/api/stats":
+            if route == "/api/stats":
                 return self._json(agent.stats())
-            if self.path == "/api/memories":
+            if route == "/api/memories":
                 mems = agent.store.all_memories(limit=50)
                 return self._json([{"content": m.content, "tags": m.tags} for m in mems])
-            if self.path == "/api/skills":
+            if route == "/api/skills":
                 return self._json([{"name": s.name, "description": s.description}
                                    for s in agent.skills.all()])
-            if self.path == "/api/tools":
+            if route == "/api/tools":
                 return self._json([{"name": n} for n in agent.tools.names()])
-            if self.path.startswith("/api/search"):
+            if route == "/api/search":
                 qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                 q = (qs.get("q", [""])[0]).strip()
                 hits = agent.store.search_messages(q, limit=20) if q else []
@@ -120,6 +133,8 @@ def make_handler(agent):
             return self._json({"error": "not found"}, 404)
 
         def do_POST(self):
+            if self.path.startswith("/api/") and not self._authorized():
+                return self._json({"error": "unauthorized"}, 401)
             length = int(self.headers.get("Content-Length", 0))
             try:
                 payload = json.loads(self.rfile.read(length).decode() or "{}")
@@ -188,10 +203,15 @@ small{color:var(--mut)}
 </div>
 <script>
 const $=s=>document.querySelector(s);const log=$("#log");let session="web-"+Math.random().toString(36).slice(2,8);
+let token=localStorage.getItem("hismes_token")||"";
+const af=(u,o={})=>fetch(u,{...o,headers:{...(o.headers||{}),...(token?{"Authorization":"Bearer "+token}:{})}});
+const withTok=u=>token?u+(u.includes("?")?"&":"?")+"token="+encodeURIComponent(token):u;
+async function ensureAuth(){let r=await af("/api/stats");if(r.status===401){
+  token=prompt("Nhập web token (HISMES_WEB_TOKEN):")||"";localStorage.setItem("hismes_token",token);}}
 function add(cls,txt){const d=document.createElement("div");d.className="msg "+cls;d.textContent=txt;log.appendChild(d);log.scrollTop=log.scrollHeight}
 function addEvt(txt){const d=document.createElement("div");d.className="evt";d.textContent=txt;log.appendChild(d);log.scrollTop=log.scrollHeight}
 function send(){const v=$("#inp").value.trim();if(!v)return;$("#inp").value="";add("user",v);
-  const url="/api/chat/stream?message="+encodeURIComponent(v)+"&session="+encodeURIComponent(session);
+  const url=withTok("/api/chat/stream?message="+encodeURIComponent(v)+"&session="+encodeURIComponent(session));
   const es=new EventSource(url);let bubble=null;
   es.addEventListener("token",ev=>{const t=JSON.parse(ev.data).text;
     if(!bubble){bubble=document.createElement("div");bubble.className="msg bot";log.appendChild(bubble)}
@@ -203,23 +223,27 @@ function send(){const v=$("#inp").value.trim();if(!v)return;$("#inp").value="";a
     if(!bubble&&r)add("bot",r);es.close();refresh()});
   es.addEventListener("error",ev=>{try{add("bot","Lỗi: "+JSON.parse(ev.data).error)}catch(_){}es.close()})}
 async function search(){const q=$("#sq").value.trim();if(!q)return;
-  const r=await(await fetch("/api/search?q="+encodeURIComponent(q))).json();
+  const r=await(await af("/api/search?q="+encodeURIComponent(q))).json();
   $("#results").innerHTML=r.map(x=>`<div><small>${x.role}</small> ${(x.content||"").slice(0,90)}</div>`).join("")||"<small>không thấy</small>"}
 $("#inp").addEventListener("keydown",e=>{if(e.key==="Enter")send()});
 $("#sq").addEventListener("keydown",e=>{if(e.key==="Enter")search()});
-async function refresh(){const s=await(await fetch("/api/stats")).json();$("#prov").textContent=s.provider+" · "+s.model;
+async function refresh(){const s=await(await af("/api/stats")).json();if(!s||s.error)return;
+  $("#prov").textContent=s.provider+" · "+s.model;
   $("#stats").innerHTML=`<div>Tools: <b>${s.tools}</b></div><div>Skills: <b>${s.skills}</b></div>
     <div>Memories: <b>${s.memory.memories}</b></div><div>Messages: <b>${s.memory.messages}</b></div>
     <div>FTS5: <b>${s.memory.fts5}</b></div>`;
-  const sk=await(await fetch("/api/skills")).json();$("#skills").innerHTML=sk.map(x=>`<div>${x.name} <small>${x.description}</small></div>`).join("")||"<small>chưa có</small>";
-  const tl=await(await fetch("/api/tools")).json();$("#tools").innerHTML=tl.map(x=>`<div>${x.name}</div>`).join("")}
-refresh();add("bot","Xin chào! Mình là Hismes. Hỏi mình bất cứ điều gì, hoặc bảo mình 'ghi nhớ ...'");
+  const sk=await(await af("/api/skills")).json();$("#skills").innerHTML=sk.map(x=>`<div>${x.name} <small>${x.description}</small></div>`).join("")||"<small>chưa có</small>";
+  const tl=await(await af("/api/tools")).json();$("#tools").innerHTML=tl.map(x=>`<div>${x.name}</div>`).join("")}
+(async()=>{await ensureAuth();refresh();})();
+add("bot","Xin chào! Mình là Hismes. Hỏi mình bất cứ điều gì, hoặc bảo mình 'ghi nhớ ...'");
 </script></body></html>"""
 
 
-def serve(agent, port: int = DEFAULT_PORT, host: str = "127.0.0.1"):
-    httpd = ThreadingHTTPServer((host, port), make_handler(agent))
-    print(f"[Hismes] Web dashboard → http://{host}:{port}")
+def serve(agent, port: int = DEFAULT_PORT, host: str = "127.0.0.1",
+          auth_token: str | None = None):
+    httpd = ThreadingHTTPServer((host, port), make_handler(agent, auth_token))
+    lock = " 🔒auth" if auth_token else ""
+    print(f"[Hismes] Web dashboard → http://{host}:{port}{lock}")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
@@ -234,4 +258,5 @@ if __name__ == "__main__":
     from ..config import Config
     p = int(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PORT
     host = os.getenv("HISMES_HOST", "127.0.0.1")  # đặt 0.0.0.0 trong container
-    serve(Agent(config=Config.load()), port=p, host=host)
+    serve(Agent(config=Config.load()), port=p, host=host,
+          auth_token=os.getenv("HISMES_WEB_TOKEN") or None)

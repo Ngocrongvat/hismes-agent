@@ -56,15 +56,45 @@ chữ chạy dần + tool-call real-time. Có ô **tìm trong hội thoại** (F
 **RAG ingest**. REST đầy đủ: `GET /api/stats|memories|skills|tools|search?q=`,
 `POST /api/chat`, `POST /api/ingest {text, source}`.
 
-## RAG — nạp tài liệu vào bộ nhớ
+## RAG — nạp tài liệu + semantic search
 
 ```python
 from hismes.memory.ingest import Ingestor
-Ingestor(agent.store).ingest_file("notes.md")     # chunk → memory (FTS5)
+Ingestor(agent.store).ingest_file("notes.md")     # chunk → memory
 agent.chat("Tóm tắt nội dung notes")               # recall tự động khi cần
 ```
 
-Hoặc qua tool: `ingest_text`, `ingest_file`. Retrieval dùng FTS5/BM25 sẵn có.
+Retrieval **hybrid**: FTS5/BM25 (từ khóa) + **semantic vector** (cosine). Embeddings
+mặc định là `HashingEmbedder` (offline, zero-dep, feature hashing); tự dùng endpoint
+`/embeddings` khi có API key. Tool: `ingest_text`, `ingest_file`.
+
+## Memory consolidation
+
+```bash
+PYTHONPATH=src python -m hismes.cli.main consolidate   # dedup + forget
+```
+
+Gộp memory gần trùng (cosine ≥ 0.92 nếu có vector, ngược lại so khớp chuẩn hóa) và
+quên memory quá cũ — giữ lại tag bảo vệ (`skill`, `profile`, `pinned`). Tool:
+`consolidate_memory`. Có thể lập lịch qua cron.
+
+## Eval harness
+
+```bash
+PYTHONPATH=src python -m hismes.cli.main eval     # tỉ lệ đạt + thời gian mỗi case
+```
+
+Bộ test offline đo năng lực lõi (remember/recall, dùng tool, RAG). Mở rộng bằng
+`EvalHarness([EvalCase(...)])`.
+
+## Web auth (multi-user)
+
+```bash
+HISMES_WEB_TOKEN=mysecret PYTHONPATH=src python -m hismes.cli.main web
+```
+
+Khi đặt token, mọi `/api/*` yêu cầu `Authorization: Bearer <token>` (hoặc `?token=`
+cho EventSource); trang `/` mở để nhập token (lưu localStorage).
 
 ## Cron bền vững
 
@@ -139,7 +169,10 @@ bền vững trong volume `hismes-data` (memory DB + skill học được).
 |---|---|---|
 | Agent core | `src/hismes/agent/core.py` | Conversation loop + tool execution + memory |
 | Providers | `src/hismes/providers/` | OpenAI-compatible + Echo fallback (model-flexible) |
-| Memory | `src/hismes/memory/store.py` | SQLite FTS5: memories, session search, user profile |
+| Memory | `src/hismes/memory/store.py` | SQLite FTS5 + **semantic vector** (hybrid recall) |
+| Embeddings | `src/hismes/memory/embeddings.py` | Hashing (offline) / OpenAI `/embeddings`; cosine |
+| Consolidation | `src/hismes/memory/consolidate.py` | Dedup gần trùng + quên dần (giữ tag bảo vệ) |
+| Eval | `src/hismes/eval/harness.py` | Bộ test đo chất lượng agent (offline) |
 | Tools | `src/hismes/tools/` | Registry + builtin (file/shell/http/calc/memory) |
 | Skills | `src/hismes/skills/` | SKILL.md loader + tự sinh skill (learning loop) |
 | Agent subagent | `src/hismes/agent/subagent.py` | Spawn nhiều workstream song song (ThreadPool) |
@@ -169,7 +202,7 @@ print(agent.stats())
 ## Kiểm thử
 
 ```bash
-PYTHONPATH=src python -m pytest tests/ -q     # 44 test, offline
+PYTHONPATH=src python -m pytest tests/ -q     # 58 test, offline
 ```
 
 ## Giấy phép
