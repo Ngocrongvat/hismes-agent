@@ -44,8 +44,25 @@ class Agent:
                                  embedder=build_embedder(self.config))
         self.tools = ToolRegistry()
         register_builtin(self.tools, store=self.store, workdir=self.config.data_dir)
+        # Bộ tool mở rộng + capability registries + execution backend
+        from ..tools.extra import register_extra
+        from ..tools.capabilities import register_capabilities
+        from ..exec_.backends import register_exec_tool
+        register_extra(self.tools)
+        register_capabilities(self.tools)
+        register_exec_tool(self.tools)
+        # Secret resolver (env + secrets.json)
+        from ..secrets import SecretResolver
+        self.secrets = SecretResolver(self.config.data_dir)
         self.skills = SkillLibrary(f"{self.config.data_dir}/skills")
         self.skills.load_all()
+        # Nạp thêm skill đóng gói sẵn ở ./skills (repo) nếu có
+        import os as _os
+        if _os.path.isdir("skills"):
+            extra = SkillLibrary("skills")
+            extra.load_all()
+            for s in extra.all():
+                self.skills._skills.setdefault(s.name, s)
         self.provider = provider or build_provider(self.config)
         self.permission_cb = permission_cb or (lambda n, a: True)
         # Subagent: tool spawn_subagents chạy nhiều workstream song song
@@ -66,6 +83,11 @@ class Agent:
         # Multi-agent collaboration: collaborate (Researcher/Critic/Synthesizer)
         from .collab import register_collab_tool
         register_collab_tool(self)
+        # Context compression: compress_context + bộ nén dùng trong chat
+        from ..memory.compress import register_compress_tool, ContextCompressor
+        register_compress_tool(self.tools, self)
+        self.compressor = ContextCompressor(self.provider,
+                                            threshold=getattr(self.config, "compress_threshold", 40))
         # Observability: tracer span cho mỗi LLM/tool call (ghi bền vững ra JSONL)
         from ..obs.tracer import Tracer
         self.tracer = Tracer(store_path=f"{self.config.data_dir}/traces.jsonl")
@@ -101,7 +123,8 @@ class Agent:
         emit = on_event or (lambda e: None)
         self.store.log_message(session, "user", user_input)
 
-        history = self.store.session_history(session, limit=20)
+        history = self.compressor.maybe_compress(
+            self.store.session_history(session, limit=60))
         messages = [{"role": "system", "content": self._system_prompt()}]
         messages.extend(history)
 
@@ -159,7 +182,8 @@ class Agent:
         self.store.log_message(session, "user", user_input)
 
         messages = [{"role": "system", "content": self._system_prompt()}]
-        messages.extend(self.store.session_history(session, limit=20))
+        messages.extend(self.compressor.maybe_compress(
+            self.store.session_history(session, limit=60)))
         tool_schemas = self.tools.schemas()
         final_text = ""
 

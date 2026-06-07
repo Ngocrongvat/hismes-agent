@@ -33,6 +33,7 @@ class Config:
     temperature: float = 0.7
     max_retries: int = 3            # retry khi provider lỗi tạm thời (429/5xx)
     min_interval: float = 0.0       # giây tối thiểu giữa các lần gọi LLM (rate limit)
+    compress_threshold: int = 40    # nén hội thoại khi lịch sử vượt ngưỡng này
 
     def __post_init__(self) -> None:
         if self.api_key is None:

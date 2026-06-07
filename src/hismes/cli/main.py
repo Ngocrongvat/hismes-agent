@@ -50,13 +50,46 @@ def _on_event(e: AgentEvent) -> None:
         print(f"  ↳ {s[:200]}")
 
 
+SLASH_CMDS = ["/help", "/stats", "/skills", "/tools", "/cron", "/ingest",
+              "/model", "/exit", "/quit"]
+
+
+def _setup_autocomplete():
+    """Bật tab-autocomplete cho slash command nếu readline khả dụng."""
+    try:
+        import readline
+    except ImportError:
+        return
+
+    def completer(text, state):
+        if not text.startswith("/"):
+            return None
+        opts = [c for c in SLASH_CMDS if c.startswith(text)]
+        return opts[state] if state < len(opts) else None
+
+    readline.set_completer(completer)
+    readline.parse_and_bind("tab: complete")
+
+
+def _read_multiline() -> str:
+    """Đọc input nhiều dòng: kết thúc dòng bằng '\\' để nối dòng tiếp theo."""
+    line = input("\nYou> ")
+    buf = [line]
+    while line.rstrip().endswith("\\"):
+        buf[-1] = buf[-1].rstrip()[:-1]   # bỏ dấu '\'
+        line = input("... ")
+        buf.append(line)
+    return "\n".join(buf).strip()
+
+
 def repl(agent: Agent) -> None:
     print(f"Hismes Agent · provider={agent.provider.name} · model={agent.config.model}")
-    print(SLASH)
+    print(SLASH + "  (Tab để gợi ý, kết dòng bằng \\ để nhập nhiều dòng)")
+    _setup_autocomplete()
     session = agent.new_session()
     while True:
         try:
-            line = input("\nYou> ").strip()
+            line = _read_multiline()
         except (EOFError, KeyboardInterrupt):
             print("\nTạm biệt!")
             break
@@ -85,6 +118,11 @@ def repl(agent: Agent) -> None:
             path = line.split(" ", 1)[1].strip()
             from ..memory.ingest import Ingestor
             print("  " + str(Ingestor(agent.store).ingest_file(path))); continue
+
+        if line.startswith("/"):
+            matches = [c for c in SLASH_CMDS if c.startswith(line.split()[0])]
+            print("  Lệnh không rõ. Gợi ý: " + (", ".join(matches) or ", ".join(SLASH_CMDS)))
+            continue
 
         # Streaming token-by-token ra terminal
         print("\nHismes> ", end="", flush=True)

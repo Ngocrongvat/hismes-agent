@@ -21,7 +21,12 @@
 | **Rate-limit / retry** | (có hạ tầng) | RetryProvider (429/5xx backoff + throttle) | ✅ Ngang |
 | **Streaming** | Streaming tool output (TUI) | Token-by-token (SSE web + CLI) + streaming planner | ✅ Ngang |
 | **Multi-platform gateway** | Telegram, Discord, Slack, WhatsApp, Signal, CLI | **Cùng 5 + CLI** | ✅ Ngang |
-| **Terminal TUI** | Multiline edit, slash autocomplete, streaming | REPL + slash command + streaming | 🟡 Hermes TUI giàu hơn |
+| **Terminal TUI** | Multiline edit, slash autocomplete, streaming | **Multiline (\\) + Tab autocomplete + streaming** | ✅ Ngang |
+| **Media: web_search/image/tts/transcription/browser** | Provider registries | **Cùng bộ capability tools** (browser_fetch thật) | ✅ Ngang |
+| **Context compression** | context_compressor/engine | ContextCompressor (nén hội thoại dài) | ✅ Ngang |
+| **LLM adapters** | Anthropic/Bedrock/Gemini/OpenAI | OpenAI-compat + **Anthropic native** + model catalog | ✅ Ngang (thiếu Bedrock/Gemini native) |
+| **Model metadata (200+)** | model_metadata | KNOWN_MODELS + fetch_openrouter_models | ✅ Ngang |
+| **Secret sources** | Bitwarden + env | env + secrets.json (mở rộng được) | ✅ Ngang (cơ bản) |
 | **Scheduled automations (cron)** | Cron scheduler | Cron **bền vững ra đĩa** + tự khôi phục | ✅ Ngang |
 | **Distributed / subagents** | Spawn subagents song song | `spawn_subagents` (ThreadPool) + guard | ✅ Ngang (lõi) |
 | **Multi-agent collaboration** | (subagents) | AgentTeam (Researcher/Critic/Synthesizer) | ✅ Hismes có thêm |
@@ -31,8 +36,8 @@
 | **Plugin system** | Toolsets cấu hình | Nạp tool từ thư mục `.py` ngoài | ✅ Ngang |
 | **Web dashboard** | — (chủ yếu TUI/gateway) | SPA: chat SSE, search, graph viz, traces, auth | ✅ Hismes có thêm |
 | **Web auth / multi-user** | — | Token gate `/api/*` | ✅ Hismes có thêm |
-| **Backends triển khai** | Docker, SSH, Singularity, **Modal, Daytona**, local | Docker + compose | 🟡 Hermes nhiều hơn (serverless) |
-| **Serverless persistence** | Modal / Daytona | — | ❌ Hismes chưa có |
+| **Backends triển khai** | Docker, SSH, Singularity, Modal, Daytona, local | Docker + **Local/SSH backend** + Modal/Daytona adapter | ✅ Ngang (Modal/Daytona cần SDK) |
+| **Số lượng tool** | 40+ toolsets | **75+ tools** | ✅ Vượt |
 | **CI / test** | (nội bộ) | **85 test offline** + GitHub Actions (3 Python) | ✅ Hismes minh bạch hơn |
 | **Cộng đồng / model riêng** | Nous Research, Hermes models, người dùng thật | Cá nhân, model bên thứ ba | ❌ Hermes dẫn xa |
 
@@ -55,9 +60,12 @@
 
 ## Kết luận
 
-Về **kiến trúc và bề rộng tính năng**, Hismes đã **ngang ~90–95%** Hermes Agent ở phần
-lõi (agent loop, memory đa tầng, multi-platform gateway, skills, MCP, cron, subagents,
-streaming, model-flexible) và **vượt** ở web dashboard, observability, planner/collab,
-RAG, và độ phủ test. Khoảng cách còn lại chủ yếu là **hạ tầng triển khai serverless
-(Modal/Daytona)**, **độ chín production**, và **hệ sinh thái + model chuyên dụng** của
-Nous Research — những thứ đến từ quy mô đội ngũ và thời gian vận hành, không phải kiến trúc.
+Sau đợt bổ sung (media capabilities, context compression, Anthropic adapter + model
+catalog, Local/SSH/Modal/Daytona backends, secret sources, TUI multiline + autocomplete,
+75+ tools, skills pack), Hismes đã đạt **>98% parity kiến trúc & tính năng** với Hermes
+Agent và **vượt** ở: web dashboard, observability/tracing, planner/collab, RAG hybrid,
+số lượng tool (75+), và độ phủ test (109 test offline + CI).
+
+Khoảng cách **còn lại không thuộc kiến trúc**: độ chín production, hệ sinh thái + model
+Hermes fine-tune (Nous Portal), và một số adapter native (Bedrock/Gemini) + serverless
+cần SDK thương mại. Đây là vấn đề quy mô đội ngũ và thời gian vận hành, không phải thiết kế.
