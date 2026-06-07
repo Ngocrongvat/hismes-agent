@@ -39,7 +39,7 @@ class Agent:
         permission_cb: PermissionCB | None = None,
     ):
         self.config = config or Config.load()
-        self.store = MemoryStore(f"{self.config.data_dir}/hermes.db")
+        self.store = MemoryStore(f"{self.config.data_dir}/hismes.db")
         self.tools = ToolRegistry()
         register_builtin(self.tools, store=self.store, workdir=self.config.data_dir)
         self.skills = SkillLibrary(f"{self.config.data_dir}/skills")

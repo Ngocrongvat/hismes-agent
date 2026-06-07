@@ -1,4 +1,4 @@
-"""Cấu hình runtime cho Hermes Agent.
+"""Cấu hình runtime cho Hismes Agent.
 
 Đọc từ biến môi trường + file config.json (tùy chọn). API key chỉ giữ trong
 RAM, không ghi đĩa cùng config.
@@ -11,21 +11,21 @@ import os
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
-DEFAULT_DATA_DIR = os.getenv("HERMES_DATA_DIR", str(Path.home() / ".hermes"))
+DEFAULT_DATA_DIR = os.getenv("HISMES_DATA_DIR", str(Path.home() / ".hismes"))
 
 
 @dataclass
 class Config:
     # Provider LLM (OpenAI-compatible: OpenAI / OpenRouter / endpoint local)
     provider: str = "openai-compatible"
-    base_url: str = os.getenv("HERMES_BASE_URL", "https://openrouter.ai/api/v1")
-    model: str = os.getenv("HERMES_MODEL", "anthropic/claude-3.5-sonnet")
+    base_url: str = os.getenv("HISMES_BASE_URL", "https://openrouter.ai/api/v1")
+    model: str = os.getenv("HISMES_MODEL", "anthropic/claude-3.5-sonnet")
     # api_key KHÔNG lưu ra config.json — chỉ đọc từ env/runtime
     api_key: str | None = field(default=None, repr=False)
 
     data_dir: str = DEFAULT_DATA_DIR
     system_prompt: str = (
-        "You are Hermes, a helpful, self-improving AI agent. You have persistent "
+        "You are Hismes, a helpful, self-improving AI agent. You have persistent "
         "memory, can use tools, and learn skills from experience. Be concise and "
         "act decisively. Use tools when they help; explain what you do."
     )
@@ -35,7 +35,7 @@ class Config:
     def __post_init__(self) -> None:
         if self.api_key is None:
             self.api_key = (
-                os.getenv("HERMES_API_KEY")
+                os.getenv("HISMES_API_KEY")
                 or os.getenv("OPENROUTER_API_KEY")
                 or os.getenv("OPENAI_API_KEY")
             )

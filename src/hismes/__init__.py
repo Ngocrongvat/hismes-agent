@@ -1,6 +1,6 @@
-"""Hermes Agent — self-improving AI agent framework.
+"""Hismes Agent — self-improving AI agent framework.
 
-Kiến trúc bám sát Hermes Agent (NousResearch): agent loop + tool execution,
+Kiến trúc bám sát Hismes Agent (NousResearch): agent loop + tool execution,
 persistent memory (SQLite FTS5), skills system (agentskills.io / SKILL.md),
 multi-platform gateway, cron scheduler, MCP client, model-flexible providers.
 

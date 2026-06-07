@@ -77,7 +77,7 @@ def register_builtin(registry: ToolRegistry, store=None, workdir: str = ".") -> 
     def http_get(url: str) -> dict:
         if not url.startswith(("http://", "https://")):
             return {"error": "url phải bắt đầu http(s)://"}
-        req = urllib.request.Request(url, headers={"User-Agent": "Hermes-Agent"})
+        req = urllib.request.Request(url, headers={"User-Agent": "Hismes-Agent"})
         with urllib.request.urlopen(req, timeout=30) as r:
             body = r.read(200_000).decode(errors="replace")
         return {"status": 200, "body": body[:10000]}

@@ -8,7 +8,7 @@ from .openai_compat import OpenAICompatProvider
 
 
 def build_provider(config) -> LLMProvider:
-    """config: hermes.config.Config"""
+    """config: hismes.config.Config"""
     prov = OpenAICompatProvider(
         base_url=config.base_url, api_key=config.api_key, model=config.model
     )

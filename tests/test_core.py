@@ -1,16 +1,16 @@
-"""Smoke + unit tests cho Hermes Agent core (offline, dùng EchoProvider)."""
+"""Smoke + unit tests cho Hismes Agent core (offline, dùng EchoProvider)."""
 
 import tempfile
 
 import pytest
 
-from hermes.config import Config
-from hermes.agent.core import Agent
-from hermes.memory.store import MemoryStore
-from hermes.tools.registry import ToolRegistry, Tool
-from hermes.tools.builtin import register_builtin
-from hermes.skills.loader import SkillLibrary
-from hermes.scheduler.cron import Scheduler
+from hismes.config import Config
+from hismes.agent.core import Agent
+from hismes.memory.store import MemoryStore
+from hismes.tools.registry import ToolRegistry, Tool
+from hismes.tools.builtin import register_builtin
+from hismes.skills.loader import SkillLibrary
+from hismes.scheduler.cron import Scheduler
 
 
 @pytest.fixture
@@ -35,7 +35,7 @@ def test_echo_roundtrip(agent):
 def test_memory_remember_recall():
     s = MemoryStore(tempfile.mkdtemp() + "/m.db")
     s.remember("LangChain là framework cho LLM", tags="llm")
-    s.remember("Hermes là agent tự cải thiện", tags="agent")
+    s.remember("Hismes là agent tự cải thiện", tags="agent")
     hits = s.recall("framework LLM")
     assert any("LangChain" in m.content for m in hits)
 

@@ -39,7 +39,7 @@ class OpenAICompatProvider(LLMProvider):
             headers["Authorization"] = f"Bearer {self.api_key}"
         # OpenRouter khuyến nghị header định danh (không bắt buộc)
         headers.setdefault("HTTP-Referer", "https://github.com/")
-        headers.setdefault("X-Title", "Hermes Agent")
+        headers.setdefault("X-Title", "Hismes Agent")
 
         req = urllib.request.Request(
             f"{self.base_url}/chat/completions", data=body, headers=headers

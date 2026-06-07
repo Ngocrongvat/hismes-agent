@@ -1,11 +1,13 @@
-"""Giao diện dòng lệnh cho Hermes Agent.
+"""Giao diện dòng lệnh cho Hismes Agent.
 
 Lệnh:
-    hermes              # REPL tương tác
-    hermes chat "..."   # một lượt chat rồi thoát
-    hermes stats        # thống kê
-    hermes skills       # liệt kê skill
-    hermes config       # xem cấu hình hiện tại
+    hismes              # REPL tương tác
+    hismes chat "..."   # một lượt chat rồi thoát
+    hismes stats        # thống kê
+    hismes skills       # liệt kê skill
+    hismes config       # xem cấu hình hiện tại
+    hismes web [port]   # Web dashboard (mặc định :8800)
+    hismes gateway      # Gateway Telegram (cần env TELEGRAM_TOKEN)
 """
 
 from __future__ import annotations
@@ -44,7 +46,7 @@ def _on_event(e: AgentEvent) -> None:
 
 
 def repl(agent: Agent) -> None:
-    print(f"Hermes Agent · provider={agent.provider.name} · model={agent.config.model}")
+    print(f"Hismes Agent · provider={agent.provider.name} · model={agent.config.model}")
     print(SLASH)
     session = agent.new_session()
     while True:
@@ -72,7 +74,7 @@ def repl(agent: Agent) -> None:
             print(f"  model → {agent.config.model}"); continue
 
         reply = agent.chat(line, session=session, on_event=_on_event)
-        print(f"\nHermes> {reply}")
+        print(f"\nHismes> {reply}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -97,6 +99,28 @@ def main(argv: list[str] | None = None) -> int:
     elif cmd == "config":
         print(f"provider={config.provider} base_url={config.base_url} model={config.model} "
               f"key={'set' if config.api_key else 'MISSING'} data_dir={config.data_dir}")
+    elif cmd == "web":
+        from ..web.server import serve, DEFAULT_PORT
+        port = int(argv[1]) if len(argv) > 1 else DEFAULT_PORT
+        serve(agent, port=port)
+    elif cmd == "gateway":
+        import os
+        from ..gateway import Gateway, TelegramChannel
+        gw = Gateway(agent)
+        token = os.getenv("TELEGRAM_TOKEN")
+        if token:
+            gw.register(TelegramChannel(token=token))
+            print(f"[Hismes] Gateway: {gw.stats()}. Ctrl+C để dừng.")
+            gw.start()
+            try:
+                import time
+                while True:
+                    time.sleep(5)
+            except KeyboardInterrupt:
+                print("\n[Hismes] Dừng gateway.")
+        else:
+            print("Cần TELEGRAM_TOKEN trong env để chạy gateway Telegram.")
+            return 1
     else:
         print(f"Lệnh không rõ: {cmd}\n{__doc__}")
         return 1

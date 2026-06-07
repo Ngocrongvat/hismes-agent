@@ -34,7 +34,7 @@ class MCPClient:
         self._request("initialize", {
             "protocolVersion": "2024-11-05",
             "capabilities": {},
-            "clientInfo": {"name": "hermes-agent", "version": "0.1.0"},
+            "clientInfo": {"name": "hismes-agent", "version": "0.1.0"},
         })
         self._notify("notifications/initialized", {})
 

@@ -1,0 +1,146 @@
+"""Web dashboard cho Hismes Agent (stdlib http.server, không phụ thuộc ngoài).
+
+Trang SPA vanilla JS + REST API:
+  GET  /                 → dashboard
+  GET  /api/stats        → thống kê agent
+  GET  /api/memories     → memory gần đây
+  GET  /api/skills       → danh sách skill
+  GET  /api/tools        → danh sách tool
+  POST /api/chat {message, session} → trả lời agent
+
+Chạy: PYTHONPATH=src python -m hismes.web.server [port]
+"""
+
+from __future__ import annotations
+
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+DEFAULT_PORT = 8800
+
+
+def make_handler(agent):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *a):  # tắt log ồn ào
+            pass
+
+        def _json(self, obj, code=200):
+            body = json.dumps(obj, ensure_ascii=False).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _html(self, html):
+            body = html.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/" or self.path.startswith("/?"):
+                return self._html(PAGE)
+            if self.path == "/api/stats":
+                return self._json(agent.stats())
+            if self.path == "/api/memories":
+                mems = agent.store.all_memories(limit=50)
+                return self._json([{"content": m.content, "tags": m.tags} for m in mems])
+            if self.path == "/api/skills":
+                return self._json([{"name": s.name, "description": s.description}
+                                   for s in agent.skills.all()])
+            if self.path == "/api/tools":
+                return self._json([{"name": n} for n in agent.tools.names()])
+            return self._json({"error": "not found"}, 404)
+
+        def do_POST(self):
+            if self.path != "/api/chat":
+                return self._json({"error": "not found"}, 404)
+            length = int(self.headers.get("Content-Length", 0))
+            try:
+                payload = json.loads(self.rfile.read(length).decode() or "{}")
+            except json.JSONDecodeError:
+                return self._json({"error": "bad json"}, 400)
+            msg = (payload.get("message") or "").strip()
+            session = payload.get("session") or "web"
+            if not msg:
+                return self._json({"error": "empty message"}, 400)
+            events = []
+            reply = agent.chat(msg, session=session,
+                               on_event=lambda e: events.append({"kind": e.kind, "data": e.data}))
+            return self._json({"reply": reply, "events": events})
+
+    return Handler
+
+
+PAGE = """<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hismes Agent</title><style>
+:root{--bg:#0d1117;--panel:#161b22;--bd:#30363d;--fg:#e6edf3;--acc:#58a6ff;--mut:#8b949e}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header{padding:14px 20px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:12px}
+header h1{font-size:18px;margin:0}header .pill{font-size:12px;color:var(--mut);border:1px solid var(--bd);padding:2px 8px;border-radius:12px}
+.wrap{display:grid;grid-template-columns:1fr 320px;gap:16px;padding:16px;max-width:1100px;margin:0 auto}
+.panel{background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:14px}
+#log{height:56vh;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.msg{padding:8px 12px;border-radius:10px;max-width:85%}
+.user{background:#1f6feb33;align-self:flex-end}.bot{background:#23863633;align-self:flex-start}
+.evt{font-size:12px;color:var(--mut);font-family:ui-monospace,monospace;align-self:flex-start}
+.row{display:flex;gap:8px;margin-top:10px}input,button{font:inherit}
+#inp{flex:1;background:#0d1117;border:1px solid var(--bd);color:var(--fg);border-radius:8px;padding:10px}
+button{background:var(--acc);color:#04101f;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;font-weight:600}
+h3{margin:.2em 0 .6em;font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.list{font-size:13px}.list div{padding:3px 0;border-bottom:1px solid var(--bd)}
+small{color:var(--mut)}
+</style></head><body>
+<header><h1>⚡ Hismes Agent</h1><span class="pill" id="prov">…</span></header>
+<div class="wrap">
+  <div class="panel">
+    <div id="log"></div>
+    <div class="row"><input id="inp" placeholder="Nhắn cho Hismes…" autofocus>
+      <button onclick="send()">Gửi</button></div>
+  </div>
+  <div>
+    <div class="panel"><h3>Thống kê</h3><div class="list" id="stats">…</div></div>
+    <div class="panel" style="margin-top:16px"><h3>Skills</h3><div class="list" id="skills"></div></div>
+    <div class="panel" style="margin-top:16px"><h3>Tools</h3><div class="list" id="tools"></div></div>
+  </div>
+</div>
+<script>
+const $=s=>document.querySelector(s);const log=$("#log");let session="web-"+Math.random().toString(36).slice(2,8);
+function add(cls,txt){const d=document.createElement("div");d.className="msg "+cls;d.textContent=txt;log.appendChild(d);log.scrollTop=log.scrollHeight}
+function addEvt(txt){const d=document.createElement("div");d.className="evt";d.textContent=txt;log.appendChild(d);log.scrollTop=log.scrollHeight}
+async function send(){const v=$("#inp").value.trim();if(!v)return;$("#inp").value="";add("user",v);
+  try{const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:v,session})});
+    const j=await r.json();(j.events||[]).forEach(e=>{if(e.kind==="tool_call")addEvt("🔧 "+e.data.name+"("+JSON.stringify(e.data.arguments)+")");
+      else if(e.kind==="tool_result")addEvt("↳ "+JSON.stringify(e.data.output).slice(0,160))});
+    add("bot",j.reply||j.error||"(không có phản hồi)")}catch(e){add("bot","Lỗi: "+e)}refresh()}
+$("#inp").addEventListener("keydown",e=>{if(e.key==="Enter")send()});
+async function refresh(){const s=await(await fetch("/api/stats")).json();$("#prov").textContent=s.provider+" · "+s.model;
+  $("#stats").innerHTML=`<div>Tools: <b>${s.tools}</b></div><div>Skills: <b>${s.skills}</b></div>
+    <div>Memories: <b>${s.memory.memories}</b></div><div>Messages: <b>${s.memory.messages}</b></div>
+    <div>FTS5: <b>${s.memory.fts5}</b></div>`;
+  const sk=await(await fetch("/api/skills")).json();$("#skills").innerHTML=sk.map(x=>`<div>${x.name} <small>${x.description}</small></div>`).join("")||"<small>chưa có</small>";
+  const tl=await(await fetch("/api/tools")).json();$("#tools").innerHTML=tl.map(x=>`<div>${x.name}</div>`).join("")}
+refresh();add("bot","Xin chào! Mình là Hismes. Hỏi mình bất cứ điều gì, hoặc bảo mình 'ghi nhớ ...'");
+</script></body></html>"""
+
+
+def serve(agent, port: int = DEFAULT_PORT, host: str = "127.0.0.1"):
+    httpd = ThreadingHTTPServer((host, port), make_handler(agent))
+    print(f"[Hismes] Web dashboard → http://{host}:{port}")
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\n[Hismes] Dừng dashboard.")
+        httpd.shutdown()
+
+
+if __name__ == "__main__":
+    import sys
+    from ..agent.core import Agent
+    from ..config import Config
+    p = int(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PORT
+    serve(Agent(config=Config.load()), port=p)
