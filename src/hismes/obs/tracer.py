@@ -31,11 +31,13 @@ class Span:
 
 class Tracer:
     def __init__(self, capacity: int = 500, enabled: bool = True,
-                 store_path: str | None = None):
+                 store_path: str | None = None, max_lines: int = 5000):
         self._spans: deque[Span] = deque(maxlen=capacity)
         self._lock = threading.Lock()
         self.enabled = enabled
         self._store = Path(store_path) if store_path else None
+        self._max_lines = max_lines
+        self._writes = 0
 
     def _persist(self, span: "Span") -> None:
         if not self._store:
@@ -44,6 +46,19 @@ class Tracer:
             self._store.parent.mkdir(parents=True, exist_ok=True)
             with self._store.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(span.to_dict(), ensure_ascii=False) + "\n")
+            self._writes += 1
+            if self._max_lines and self._writes % 200 == 0:
+                self._rotate()
+        except OSError:
+            pass
+
+    def _rotate(self) -> None:
+        """Giữ lại nửa cuối khi file vượt max_lines (chống phình vô hạn)."""
+        try:
+            lines = self._store.read_text(encoding="utf-8").splitlines()
+            if len(lines) > self._max_lines:
+                keep = lines[-(self._max_lines // 2):]
+                self._store.write_text("\n".join(keep) + "\n", encoding="utf-8")
         except OSError:
             pass
 

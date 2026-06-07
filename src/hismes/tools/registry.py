@@ -59,8 +59,37 @@ class ToolRegistry:
     def schemas(self, only: list[str] | None = None) -> list[dict]:
         items = self._tools.values()
         if only is not None:
-            items = [t for t in items if t.name in only]
+            only_set = set(only)
+            items = [t for t in items if t.name in only_set]
         return [t.schema() for t in items]
+
+    @staticmethod
+    def _tokens(text: str) -> set[str]:
+        import re
+        return set(re.findall(r"\w+", (text or "").lower(), re.UNICODE))
+
+    def search(self, query: str, limit: int = 10) -> list[dict]:
+        """Xếp hạng tool theo độ trùng từ khóa với (tên + mô tả)."""
+        qt = self._tokens(query)
+        scored = []
+        for t in self._tools.values():
+            tt = self._tokens(t.name + " " + t.description)
+            overlap = len(qt & tt)
+            if overlap:
+                scored.append((overlap, t))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        return [{"name": t.name, "description": t.description} for _, t in scored[:limit]]
+
+    def select(self, query: str, limit: int = 20, always: set[str] | None = None) -> list[str]:
+        """Chọn tập tool gửi cho LLM: luôn gồm `always` + top liên quan tới query."""
+        always = always or set()
+        chosen = [n for n in always if n in self._tools]
+        for hit in self.search(query, limit=limit * 2):
+            if hit["name"] not in chosen:
+                chosen.append(hit["name"])
+            if len(chosen) >= limit:
+                break
+        return chosen
 
     def call(self, name: str, arguments: dict) -> Any:
         t = self._tools.get(name)

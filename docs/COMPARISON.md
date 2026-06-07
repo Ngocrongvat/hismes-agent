@@ -34,6 +34,7 @@
 | **MCP** | MCP servers | MCP client (stdio JSON-RPC) | ✅ Ngang |
 | **Observability / tracing** | — | Tracer span + bền vững JSONL | ✅ Hismes có thêm |
 | **Plugin system** | Toolsets cấu hình | Nạp tool từ thư mục `.py` ngoài | ✅ Ngang |
+| **Smart tool selection** | Toolsets (giảm context) | Chọn tool liên quan + `search_capabilities` meta-tool | ✅ Ngang |
 | **Web dashboard** | — (chủ yếu TUI/gateway) | SPA: chat SSE, search, graph viz, traces, auth | ✅ Hismes có thêm |
 | **Web auth / multi-user** | — | Token gate `/api/*` | ✅ Hismes có thêm |
 | **Backends triển khai** | Docker, SSH, Singularity, Modal, Daytona, local | Docker + **Local/SSH backend** + Modal/Daytona adapter | ✅ Ngang (Modal/Daytona cần SDK) |

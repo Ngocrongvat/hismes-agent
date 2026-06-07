@@ -54,6 +54,10 @@ class Agent:
         # Secret resolver (env + secrets.json)
         from ..secrets import SecretResolver
         self.secrets = SecretResolver(self.config.data_dir)
+        # Meta-tool: tìm capability khác khi tool set bị thu gọn
+        from .tool_select import register_search_capabilities, CORE_TOOLS
+        register_search_capabilities(self)
+        self._core_tools = CORE_TOOLS
         self.skills = SkillLibrary(f"{self.config.data_dir}/skills")
         self.skills.load_all()
         # Nạp thêm skill đóng gói sẵn ở ./skills (repo) nếu có
@@ -128,7 +132,8 @@ class Agent:
         messages = [{"role": "system", "content": self._system_prompt()}]
         messages.extend(history)
 
-        tool_schemas = self.tools.schemas()
+        from .tool_select import select_tool_schemas
+        tool_schemas = select_tool_schemas(self, user_input)
         final_text = ""
 
         for _ in range(self.config.max_tool_iterations):
@@ -184,7 +189,8 @@ class Agent:
         messages = [{"role": "system", "content": self._system_prompt()}]
         messages.extend(self.compressor.maybe_compress(
             self.store.session_history(session, limit=60)))
-        tool_schemas = self.tools.schemas()
+        from .tool_select import select_tool_schemas
+        tool_schemas = select_tool_schemas(self, user_input)
         final_text = ""
 
         for _ in range(self.config.max_tool_iterations):

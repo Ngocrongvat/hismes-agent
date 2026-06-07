@@ -13,6 +13,8 @@ gateway**, **cron scheduler**, và **MCP client**. Kiến trúc lấy cảm hứ
 - **Lõi zero-dependency** — chỉ stdlib Python 3.11+ (kể cả SQLite FTS5, HTTP, MCP).
 - **Model-flexible** — bất kỳ endpoint OpenAI-compatible: OpenAI, OpenRouter, hoặc
   server local (LM Studio / llama.cpp / vLLM). Chưa có key vẫn chạy (EchoProvider offline).
+- **Smart tool selection** — chỉ gửi tool liên quan cho LLM (mặc định ≤24/lượt) +
+  meta-tool `search_capabilities` để khám phá thêm → tiết kiệm token với 75+ tool.
 - **An toàn** — tool nguy hiểm (shell/http/write) phải xin phép; API key chỉ ở RAM.
 
 ## Cài đặt & chạy
@@ -272,7 +274,7 @@ print(agent.stats())
 ## Kiểm thử
 
 ```bash
-PYTHONPATH=src python -m pytest tests/ -q     # 109 test, offline
+PYTHONPATH=src python -m pytest tests/ -q     # 117 test, offline
 ```
 
 ## Giấy phép
