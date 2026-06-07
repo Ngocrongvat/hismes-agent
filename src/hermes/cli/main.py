@@ -1,0 +1,108 @@
+"""Giao diện dòng lệnh cho Hermes Agent.
+
+Lệnh:
+    hermes              # REPL tương tác
+    hermes chat "..."   # một lượt chat rồi thoát
+    hermes stats        # thống kê
+    hermes skills       # liệt kê skill
+    hermes config       # xem cấu hình hiện tại
+"""
+
+from __future__ import annotations
+
+import io
+import sys
+
+# UTF-8 console (Windows)
+try:
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
+    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8")
+except Exception:
+    pass
+
+from ..agent.core import Agent, AgentEvent
+from ..config import Config
+
+SLASH = """Lệnh: /help /stats /skills /tools /model <m> /exit"""
+
+
+def _ask_permission(name: str, args: dict) -> bool:
+    try:
+        ans = input(f"  ⚠ Cho phép chạy tool nguy hiểm '{name}' {args}? [y/N] ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        return False
+    return ans in ("y", "yes", "c", "có")
+
+
+def _on_event(e: AgentEvent) -> None:
+    if e.kind == "tool_call":
+        print(f"  🔧 {e.data['name']}({e.data['arguments']})")
+    elif e.kind == "tool_result":
+        out = e.data["output"]
+        s = str(out)
+        print(f"  ↳ {s[:200]}")
+
+
+def repl(agent: Agent) -> None:
+    print(f"Hermes Agent · provider={agent.provider.name} · model={agent.config.model}")
+    print(SLASH)
+    session = agent.new_session()
+    while True:
+        try:
+            line = input("\nYou> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nTạm biệt!")
+            break
+        if not line:
+            continue
+        if line in ("/exit", "/quit"):
+            break
+        if line == "/help":
+            print(SLASH); continue
+        if line == "/stats":
+            print(agent.stats()); continue
+        if line == "/skills":
+            for s in agent.skills.all():
+                print(f"  - {s.name}: {s.description}")
+            continue
+        if line == "/tools":
+            print("  " + ", ".join(agent.tools.names())); continue
+        if line.startswith("/model "):
+            agent.config.model = line.split(" ", 1)[1].strip()
+            print(f"  model → {agent.config.model}"); continue
+
+        reply = agent.chat(line, session=session, on_event=_on_event)
+        print(f"\nHermes> {reply}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = argv if argv is not None else sys.argv[1:]
+    config = Config.load()
+    agent = Agent(config=config, permission_cb=_ask_permission)
+
+    if not argv:
+        repl(agent)
+        return 0
+
+    cmd = argv[0]
+    if cmd == "chat":
+        text = " ".join(argv[1:]) or "hello"
+        print(agent.chat(text, session=agent.new_session(), on_event=_on_event))
+    elif cmd == "stats":
+        import json
+        print(json.dumps(agent.stats(), indent=2, ensure_ascii=False))
+    elif cmd == "skills":
+        for s in agent.skills.all():
+            print(f"- {s.name}: {s.description}")
+    elif cmd == "config":
+        print(f"provider={config.provider} base_url={config.base_url} model={config.model} "
+              f"key={'set' if config.api_key else 'MISSING'} data_dir={config.data_dir}")
+    else:
+        print(f"Lệnh không rõ: {cmd}\n{__doc__}")
+        return 1
+    agent.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

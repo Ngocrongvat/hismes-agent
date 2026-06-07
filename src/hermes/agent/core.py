@@ -1,0 +1,134 @@
+"""Vòng lặp agent: nhận tin nhắn → gọi model → thực thi tool → lặp đến khi xong.
+
+Phối hợp: providers (LLM) + tools (registry) + memory (store) + skills (library).
+Hỗ trợ permission callback để hỏi trước khi chạy tool nguy hiểm.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from dataclasses import dataclass, field
+from typing import Callable
+
+from ..config import Config
+from ..memory.store import MemoryStore
+from ..providers import build_provider
+from ..providers.base import LLMProvider
+from ..skills.loader import SkillLibrary
+from ..tools.registry import ToolRegistry
+from ..tools.builtin import register_builtin
+
+
+@dataclass
+class AgentEvent:
+    """Sự kiện phát ra trong lúc xử lý (cho TUI/log)."""
+    kind: str               # "tool_call" | "tool_result" | "text" | "permission"
+    data: dict = field(default_factory=dict)
+
+
+# permission_cb(tool_name, arguments) -> bool (cho phép chạy hay không)
+PermissionCB = Callable[[str, dict], bool]
+
+
+class Agent:
+    def __init__(
+        self,
+        config: Config | None = None,
+        provider: LLMProvider | None = None,
+        permission_cb: PermissionCB | None = None,
+    ):
+        self.config = config or Config.load()
+        self.store = MemoryStore(f"{self.config.data_dir}/hermes.db")
+        self.tools = ToolRegistry()
+        register_builtin(self.tools, store=self.store, workdir=self.config.data_dir)
+        self.skills = SkillLibrary(f"{self.config.data_dir}/skills")
+        self.skills.load_all()
+        self.provider = provider or build_provider(self.config)
+        self.permission_cb = permission_cb or (lambda n, a: True)
+
+    # ── System prompt động (chèn skill index + profile) ──
+    def _system_prompt(self) -> str:
+        parts = [self.config.system_prompt]
+        idx = self.skills.index_text()
+        if idx:
+            parts.append(idx)
+        name = self.store.get_profile("name")
+        if name:
+            parts.append(f"The user's name is {name}.")
+        return "\n\n".join(parts)
+
+    def new_session(self) -> str:
+        return uuid.uuid4().hex[:12]
+
+    # ── Một lượt hội thoại (có thể phát events qua on_event) ──
+    def chat(self, user_input: str, session: str | None = None,
+             on_event: Callable[[AgentEvent], None] | None = None) -> str:
+        session = session or "default"
+        emit = on_event or (lambda e: None)
+        self.store.log_message(session, "user", user_input)
+
+        history = self.store.session_history(session, limit=20)
+        messages = [{"role": "system", "content": self._system_prompt()}]
+        messages.extend(history)
+
+        tool_schemas = self.tools.schemas()
+        final_text = ""
+
+        for _ in range(self.config.max_tool_iterations):
+            result = self.provider.chat(
+                messages, tools=tool_schemas, model=self.config.model,
+                temperature=self.config.temperature,
+            )
+            if not result.wants_tools:
+                final_text = result.text
+                emit(AgentEvent("text", {"text": final_text}))
+                break
+
+            # Ghi lượt assistant yêu cầu tool vào messages
+            messages.append({
+                "role": "assistant",
+                "content": result.text or None,
+                "tool_calls": [{
+                    "id": tc.id, "type": "function",
+                    "function": {"name": tc.name, "arguments": json.dumps(tc.arguments)},
+                } for tc in result.tool_calls],
+            })
+
+            for tc in result.tool_calls:
+                tool = self.tools.get(tc.name)
+                emit(AgentEvent("tool_call", {"name": tc.name, "arguments": tc.arguments}))
+
+                if tool and tool.dangerous and not self.permission_cb(tc.name, tc.arguments):
+                    output = {"error": "permission denied by user"}
+                else:
+                    output = self.tools.call(tc.name, tc.arguments)
+
+                emit(AgentEvent("tool_result", {"name": tc.name, "output": output}))
+                messages.append({
+                    "role": "tool", "tool_call_id": tc.id,
+                    "content": json.dumps(output, ensure_ascii=False),
+                })
+        else:
+            final_text = final_text or "(đạt giới hạn số vòng gọi tool)"
+
+        self.store.log_message(session, "assistant", final_text)
+        return final_text
+
+    # ── Learning loop: tự sinh skill từ một quy trình thành công ──
+    def learn_skill(self, name: str, description: str, steps: str):
+        skill = self.skills.create(name, description, steps)
+        self.store.remember(f"Học skill mới: {name} — {description}", tags="skill,learned")
+        return skill
+
+    def stats(self) -> dict:
+        return {
+            "provider": self.provider.name,
+            "model": self.config.model,
+            "tools": len(self.tools),
+            "skills": len(self.skills.all()),
+            "memory": self.store.stats(),
+        }
+
+    def close(self) -> None:
+        self.store.close()

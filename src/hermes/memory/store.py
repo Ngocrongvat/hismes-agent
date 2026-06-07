@@ -1,0 +1,174 @@
+"""Bộ nhớ bền vững dựa trên SQLite + FTS5.
+
+- memories: kiến thức agent tự lưu (full-text search qua FTS5, fallback LIKE).
+- messages: lịch sử hội thoại theo session (tìm kiếm được).
+- profile: hồ sơ người dùng dạng key/value bền vững.
+
+Toàn bộ dùng sqlite3 stdlib — không phụ thuộc ngoài.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass
+class Memory:
+    id: int
+    content: str
+    tags: str
+    created_at: float
+    score: float = 0.0
+
+
+class MemoryStore:
+    def __init__(self, db_path: str):
+        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(db_path, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self._fts = self._detect_fts5()
+        self._init_schema()
+
+    def _detect_fts5(self) -> bool:
+        try:
+            self.db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS _fts_probe USING fts5(x)")
+            self.db.execute("DROP TABLE IF EXISTS _fts_probe")
+            return True
+        except sqlite3.OperationalError:
+            return False
+
+    def _init_schema(self) -> None:
+        c = self.db
+        c.execute("""CREATE TABLE IF NOT EXISTS memories(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            content TEXT NOT NULL, tags TEXT DEFAULT '', created_at REAL)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS messages(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session TEXT, role TEXT, content TEXT, created_at REAL)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS profile(
+            key TEXT PRIMARY KEY, value TEXT, updated_at REAL)""")
+        if self._fts:
+            c.execute("""CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts
+                USING fts5(content, tags, content='memories', content_rowid='id')""")
+            c.execute("""CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts
+                USING fts5(content, content='messages', content_rowid='id')""")
+        c.commit()
+
+    # ── Memories ──
+    def remember(self, content: str, tags: str = "") -> int:
+        cur = self.db.execute(
+            "INSERT INTO memories(content, tags, created_at) VALUES(?,?,?)",
+            (content, tags, time.time()),
+        )
+        rid = cur.lastrowid
+        if self._fts:
+            self.db.execute("INSERT INTO memories_fts(rowid, content, tags) VALUES(?,?,?)",
+                            (rid, content, tags))
+        self.db.commit()
+        return rid
+
+    def recall(self, query: str, limit: int = 5) -> list[Memory]:
+        query = (query or "").strip()
+        if not query:
+            return []
+        rows = []
+        if self._fts:
+            try:
+                rows = self.db.execute(
+                    """SELECT m.id, m.content, m.tags, m.created_at,
+                              bm25(memories_fts) AS rank
+                       FROM memories_fts JOIN memories m ON m.id = memories_fts.rowid
+                       WHERE memories_fts MATCH ? ORDER BY rank LIMIT ?""",
+                    (self._fts_query(query), limit),
+                ).fetchall()
+            except sqlite3.OperationalError:
+                rows = []
+        if not rows:  # fallback LIKE
+            rows = self.db.execute(
+                """SELECT id, content, tags, created_at, 0 AS rank FROM memories
+                   WHERE content LIKE ? ORDER BY created_at DESC LIMIT ?""",
+                (f"%{query}%", limit),
+            ).fetchall()
+        out = []
+        for r in rows:
+            score = -float(r["rank"]) if r["rank"] else 1.0
+            out.append(Memory(r["id"], r["content"], r["tags"], r["created_at"], score))
+        return out
+
+    @staticmethod
+    def _fts_query(q: str) -> str:
+        # Bọc mỗi token thành tiền tố + OR để khoan dung lỗi gõ.
+        toks = [t for t in "".join(ch if ch.isalnum() else " " for ch in q).split() if t]
+        return " OR ".join(f'"{t}"*' for t in toks) or '""'
+
+    def all_memories(self, limit: int = 100) -> list[Memory]:
+        rows = self.db.execute(
+            "SELECT id, content, tags, created_at FROM memories ORDER BY created_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [Memory(r["id"], r["content"], r["tags"], r["created_at"]) for r in rows]
+
+    # ── Messages (session) ──
+    def log_message(self, session: str, role: str, content: str) -> None:
+        cur = self.db.execute(
+            "INSERT INTO messages(session, role, content, created_at) VALUES(?,?,?,?)",
+            (session, role, content, time.time()),
+        )
+        if self._fts:
+            self.db.execute("INSERT INTO messages_fts(rowid, content) VALUES(?,?)",
+                            (cur.lastrowid, content))
+        self.db.commit()
+
+    def session_history(self, session: str, limit: int = 50) -> list[dict]:
+        rows = self.db.execute(
+            "SELECT role, content FROM messages WHERE session=? ORDER BY id DESC LIMIT ?",
+            (session, limit),
+        ).fetchall()
+        return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
+
+    def search_messages(self, query: str, limit: int = 10) -> list[dict]:
+        if self._fts:
+            try:
+                rows = self.db.execute(
+                    """SELECT m.session, m.role, m.content FROM messages_fts
+                       JOIN messages m ON m.id = messages_fts.rowid
+                       WHERE messages_fts MATCH ? ORDER BY bm25(messages_fts) LIMIT ?""",
+                    (self._fts_query(query), limit),
+                ).fetchall()
+                return [dict(r) for r in rows]
+            except sqlite3.OperationalError:
+                pass
+        rows = self.db.execute(
+            "SELECT session, role, content FROM messages WHERE content LIKE ? LIMIT ?",
+            (f"%{query}%", limit),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    # ── Profile ──
+    def set_profile(self, key: str, value: str) -> None:
+        self.db.execute(
+            "INSERT INTO profile(key,value,updated_at) VALUES(?,?,?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+            (key, value, time.time()),
+        )
+        self.db.commit()
+
+    def get_profile(self, key: str, default: str | None = None) -> str | None:
+        r = self.db.execute("SELECT value FROM profile WHERE key=?", (key,)).fetchone()
+        return r["value"] if r else default
+
+    def stats(self) -> dict:
+        def count(t):
+            return self.db.execute(f"SELECT COUNT(*) c FROM {t}").fetchone()["c"]
+        return {
+            "memories": count("memories"),
+            "messages": count("messages"),
+            "profile_keys": count("profile"),
+            "fts5": self._fts,
+        }
+
+    def close(self) -> None:
+        self.db.close()
