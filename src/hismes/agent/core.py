@@ -63,9 +63,12 @@ class Agent:
         # Multi-step planner: plan_and_execute
         from .planner import register_planner_tool
         register_planner_tool(self)
-        # Observability: tracer span cho mỗi LLM/tool call
+        # Multi-agent collaboration: collaborate (Researcher/Critic/Synthesizer)
+        from .collab import register_collab_tool
+        register_collab_tool(self)
+        # Observability: tracer span cho mỗi LLM/tool call (ghi bền vững ra JSONL)
         from ..obs.tracer import Tracer
-        self.tracer = Tracer()
+        self.tracer = Tracer(store_path=f"{self.config.data_dir}/traces.jsonl")
         # Plugins: nạp tool từ thư mục ngoài (data_dir/plugins + ./plugins)
         from .plugins import load_plugins
         self.plugins = load_plugins(self)

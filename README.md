@@ -96,7 +96,8 @@ agent.tools.call("related_memories", {"memory_id": a})                       # m
 ```
 
 Memory mới tự liên kết với láng giềng ngữ nghĩa (cosine ≥ ngưỡng) tạo mạng lưới
-liên tưởng. Tools: `remember_linked`, `related_memories`.
+liên tưởng. Tools: `remember_linked`, `related_memories`. Web có **đồ thị SVG trực
+quan** (`GET /api/graph` → nodes/edges; panel "Memory graph" trên dashboard).
 
 ## Multi-step planner
 
@@ -109,10 +110,32 @@ print(pr.steps, pr.outputs)
 Chia mục tiêu thành bước (LLM nếu có, heuristic nếu không) rồi thực thi tuần tự.
 Tool `plan_and_execute` (có guard chống lồng).
 
+Planner cũng **streaming** từng bước: `agent.planner.execute_stream(goal)` (generator
+phát `plan`/`step_start`/`step_output`/`done`); web `GET /api/plan/stream` (SSE);
+CLI `hismes plan "..."`.
+
+## Multi-agent collaboration
+
+```python
+from hismes.agent.collab import AgentTeam
+for c in AgentTeam(agent).collaborate("nên dùng SQL hay NoSQL?"):
+    print(c.role, c.text)
+```
+
+Nhiều vai (Researcher → Critic → Synthesizer) đọc transcript chung và đóng góp lần
+lượt qua nhiều vòng. Tool `collaborate`; CLI `hismes collab "..."`.
+
 ## Observability / tracing
 
-Mỗi LLM/tool call được ghi span (tên, thời lượng, lỗi). Xem qua `agent.tracer.recent()`,
-`agent.stats()["trace"]`, hoặc endpoint web `GET /api/traces`.
+Mỗi LLM/tool call được ghi span (tên, thời lượng, lỗi) vào ring buffer **và bền vững
+ra `data/traces.jsonl`**. Xem qua `agent.tracer.recent()` / `load_persisted()`,
+`agent.stats()["trace"]`, web `GET /api/traces`, hoặc CLI `hismes traces`.
+
+## Rate-limit & retry
+
+Provider thật được bọc `RetryProvider`: tự retry với backoff khi gặp 429/5xx/lỗi
+mạng, và giãn nhịp tối thiểu giữa các lần gọi. Cấu hình qua `Config(max_retries=...,
+min_interval=...)`.
 
 ## Plugin system
 
@@ -208,7 +231,8 @@ bền vững trong volume `hismes-data` (memory DB + skill học được).
 | Thành phần | Đường dẫn | Vai trò |
 |---|---|---|
 | Agent core | `src/hismes/agent/core.py` | Conversation loop + tool execution + memory |
-| Providers | `src/hismes/providers/` | OpenAI-compatible + Echo fallback (model-flexible) |
+| Providers | `src/hismes/providers/` | OpenAI-compatible (+SSE) + Echo + **Retry/rate-limit** wrapper |
+| Collaboration | `src/hismes/agent/collab.py` | Nhiều vai (Researcher/Critic/Synthesizer) thảo luận |
 | Memory | `src/hismes/memory/store.py` | SQLite FTS5 + **semantic vector** + **graph links** (per-thread conn, WAL) |
 | Memory graph | `src/hismes/memory/graph.py` | Tự liên kết memory tương đồng; duyệt quan hệ |
 | Planner | `src/hismes/agent/planner.py` | Chia mục tiêu → bước, thực thi tuần tự |
@@ -246,7 +270,7 @@ print(agent.stats())
 ## Kiểm thử
 
 ```bash
-PYTHONPATH=src python -m pytest tests/ -q     # 73 test, offline
+PYTHONPATH=src python -m pytest tests/ -q     # 85 test, offline
 ```
 
 ## Giấy phép

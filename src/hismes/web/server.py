@@ -22,6 +22,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 DEFAULT_PORT = 8800
 
 
+def _graph_data(agent, limit: int = 60) -> dict:
+    """Dữ liệu đồ thị memory: nodes (memory) + edges (links) cho trực quan hóa."""
+    store = agent.store
+    mems = store.all_memories(limit=limit)
+    ids = {m.id for m in mems}
+    nodes = [{"id": m.id, "label": (m.content or "")[:40], "tags": m.tags} for m in mems]
+    edges = []
+    rows = store.db.execute(
+        "SELECT src, dst, relation, weight FROM memory_links").fetchall()
+    for r in rows:
+        if r["src"] in ids and r["dst"] in ids and r["src"] < r["dst"]:
+            edges.append({"src": r["src"], "dst": r["dst"],
+                          "relation": r["relation"], "weight": r["weight"]})
+    return {"nodes": nodes, "edges": edges}
+
+
 def make_handler(agent, auth_token: str | None = None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):  # tắt log ồn ào
@@ -98,6 +114,35 @@ def make_handler(agent, auth_token: str | None = None):
                 if data is not None:
                     self._sse_emit(kind, data)
 
+        def _sse_plan(self, qs):
+            goal = (qs.get("goal", [""])[0]).strip()
+            self.close_connection = True
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            if not goal:
+                return self._sse_emit("error", {"error": "empty goal"})
+            q: queue.Queue = queue.Queue()
+            DONE = object()
+
+            def run():
+                try:
+                    for ev in agent.planner.execute_stream(goal):
+                        q.put((ev.pop("event"), ev))
+                except Exception as exc:
+                    q.put(("error", {"error": str(exc)}))
+                finally:
+                    q.put(DONE)
+
+            threading.Thread(target=run, daemon=True).start()
+            while True:
+                item = q.get()
+                if item is DONE:
+                    break
+                self._sse_emit(*item)
+
         def _sse_emit(self, event: str, data: dict):
             try:
                 self.wfile.write(f"event: {event}\n".encode())
@@ -127,6 +172,11 @@ def make_handler(agent, auth_token: str | None = None):
                 return self._json([{"name": n} for n in agent.tools.names()])
             if route == "/api/traces":
                 return self._json(agent.tracer.recent(limit=50))
+            if route == "/api/graph":
+                return self._json(_graph_data(agent))
+            if route == "/api/plan/stream":
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                return self._sse_plan(qs)
             if route == "/api/search":
                 qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                 q = (qs.get("q", [""])[0]).strip()
@@ -200,6 +250,9 @@ small{color:var(--mut)}
       <div class="list" id="results" style="margin-top:8px"></div></div>
     <div class="panel" style="margin-top:16px"><h3>Thống kê</h3><div class="list" id="stats">…</div></div>
     <div class="panel" style="margin-top:16px"><h3>Skills</h3><div class="list" id="skills"></div></div>
+    <div class="panel" style="margin-top:16px"><h3>Memory graph
+      <button onclick="loadGraph()" style="float:right;padding:2px 8px;font-size:11px">vẽ</button></h3>
+      <svg id="graph" viewBox="0 0 280 220" style="width:100%;height:220px"></svg></div>
     <div class="panel" style="margin-top:16px"><h3>Tools</h3><div class="list" id="tools"></div></div>
   </div>
 </div>
@@ -236,6 +289,13 @@ async function refresh(){const s=await(await af("/api/stats")).json();if(!s||s.e
     <div>FTS5: <b>${s.memory.fts5}</b></div>`;
   const sk=await(await af("/api/skills")).json();$("#skills").innerHTML=sk.map(x=>`<div>${x.name} <small>${x.description}</small></div>`).join("")||"<small>chưa có</small>";
   const tl=await(await af("/api/tools")).json();$("#tools").innerHTML=tl.map(x=>`<div>${x.name}</div>`).join("")}
+async function loadGraph(){const g=await(await af("/api/graph")).json();const svg=$("#graph");
+  const N=g.nodes.length;if(!N){svg.innerHTML='<text x="10" y="20" fill="#8b949e">chưa có memory</text>';return}
+  const cx=140,cy=110,R=90,pos={};let s="";
+  g.nodes.forEach((n,i)=>{const a=2*Math.PI*i/N;pos[n.id]=[cx+R*Math.cos(a),cy+R*Math.sin(a)]});
+  g.edges.forEach(e=>{const A=pos[e.src],B=pos[e.dst];if(A&&B)s+=`<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="#30363d"/>`});
+  g.nodes.forEach(n=>{const[x,y]=pos[n.id];s+=`<circle cx="${x}" cy="${y}" r="5" fill="#58a6ff"><title>${(n.label||"").replace(/"/g,"")}</title></circle>`});
+  svg.innerHTML=s}
 (async()=>{await ensureAuth();refresh();})();
 add("bot","Xin chào! Mình là Hismes. Hỏi mình bất cứ điều gì, hoặc bảo mình 'ghi nhớ ...'");
 </script></body></html>"""

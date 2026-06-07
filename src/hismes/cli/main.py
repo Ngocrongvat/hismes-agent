@@ -10,6 +10,9 @@ Lệnh:
     hismes gateway      # Gateway đa kênh (Telegram/Discord/Slack/Signal/WhatsApp)
     hismes eval         # Chạy bộ eval đo chất lượng agent
     hismes consolidate  # Dọn bộ nhớ (dedup + forget)
+    hismes plan "..."   # Lập kế hoạch + thực thi, in từng bước
+    hismes collab "..." # Nhiều vai cùng thảo luận một nhiệm vụ
+    hismes traces       # Xem span đã ghi ra đĩa
 """
 
 from __future__ import annotations
@@ -123,6 +126,22 @@ def main(argv: list[str] | None = None) -> int:
         import json
         from ..memory.consolidate import Consolidator
         print(json.dumps(Consolidator(agent.store).run(), ensure_ascii=False))
+    elif cmd == "traces":
+        import json
+        print(json.dumps(agent.tracer.load_persisted(limit=50), indent=2, ensure_ascii=False))
+    elif cmd == "plan":
+        goal = " ".join(argv[1:]) or "demo goal"
+        for ev in agent.planner.execute_stream(goal):
+            if ev["event"] == "step_start":
+                print(f"  → [{ev['index']}/{ev['total']}] {ev['step']}")
+            elif ev["event"] == "step_output":
+                print(f"    {ev['output'][:200]}")
+            elif ev["event"] == "done":
+                print(f"  ✓ {ev['summary']}")
+    elif cmd == "collab":
+        task = " ".join(argv[1:]) or "nên dùng SQL hay NoSQL?"
+        for c in agent.team.collaborate(task):
+            print(f"\n[{c.role}] {c.text[:300]}")
     elif cmd == "web":
         import os
         from ..web.server import serve, DEFAULT_PORT

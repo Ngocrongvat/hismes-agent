@@ -67,10 +67,25 @@ class Planner:
         pr.summary = f"Hoàn thành {len(steps)} bước cho: {goal}"
         return pr
 
+    def execute_stream(self, goal: str, session: str = "plan"):
+        """Generator phát sự kiện theo từng bước: plan → step_start → step_output → done."""
+        steps = self.plan(goal)
+        yield {"event": "plan", "steps": steps}
+        outputs = []
+        for i, step in enumerate(steps, 1):
+            yield {"event": "step_start", "index": i, "total": len(steps), "step": step}
+            prompt = f"[Bước {i}/{len(steps)} của mục tiêu: {goal}]\n{step}"
+            with self.agent.tracer.span("planner.step", kind="agent", index=i):
+                out = self.agent.chat(prompt, session=session)
+            outputs.append(out)
+            yield {"event": "step_output", "index": i, "output": out}
+        yield {"event": "done", "summary": f"Hoàn thành {len(steps)} bước", "outputs": outputs}
+
 
 def register_planner_tool(agent) -> None:
     from ..tools.registry import Tool
     planner = Planner(agent)
+    agent.planner = planner   # để web/CLI dùng execute_stream
 
     def plan_and_execute(goal: str) -> dict:
         if getattr(_active, "on", False):

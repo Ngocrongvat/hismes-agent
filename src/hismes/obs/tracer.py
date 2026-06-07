@@ -5,11 +5,13 @@ Dùng để quan sát mỗi lần gọi LLM / tool: thời gian, lỗi, kích th
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 import uuid
 from collections import deque
 from dataclasses import dataclass, field, asdict
+from pathlib import Path
 
 
 @dataclass
@@ -28,10 +30,22 @@ class Span:
 
 
 class Tracer:
-    def __init__(self, capacity: int = 500, enabled: bool = True):
+    def __init__(self, capacity: int = 500, enabled: bool = True,
+                 store_path: str | None = None):
         self._spans: deque[Span] = deque(maxlen=capacity)
         self._lock = threading.Lock()
         self.enabled = enabled
+        self._store = Path(store_path) if store_path else None
+
+    def _persist(self, span: "Span") -> None:
+        if not self._store:
+            return
+        try:
+            self._store.parent.mkdir(parents=True, exist_ok=True)
+            with self._store.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(span.to_dict(), ensure_ascii=False) + "\n")
+        except OSError:
+            pass
 
     class _Ctx:
         def __init__(self, tracer, span):
@@ -46,6 +60,7 @@ class Tracer:
             self.span.ms = round((self.span.end - self.span.start) * 1000, 2)
             if exc is not None:
                 self.span.error = f"{exc_type.__name__}: {exc}"
+            self.tracer._persist(self.span)
             return False   # không nuốt exception
 
     def span(self, name: str, kind: str = "tool", **meta) -> "_Ctx":
@@ -78,3 +93,19 @@ class Tracer:
     def clear(self) -> None:
         with self._lock:
             self._spans.clear()
+
+    def load_persisted(self, limit: int = 100) -> list[dict]:
+        """Đọc các span đã ghi ra đĩa (JSONL), mới nhất trước."""
+        if not self._store or not self._store.exists():
+            return []
+        out = []
+        try:
+            lines = self._store.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return []
+        for line in lines[-limit:]:
+            try:
+                out.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+        return list(reversed(out))
