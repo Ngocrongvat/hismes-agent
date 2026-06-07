@@ -1,5 +1,7 @@
 # Hismes Agent
 
+![CI](https://github.com/OWNER/hismes-agent/actions/workflows/ci.yml/badge.svg)
+
 Self-improving AI agent framework — **learning loop**, **persistent memory**
 (SQLite FTS5), **skills system** (agentskills.io / `SKILL.md`), **multi-platform
 gateway**, **cron scheduler**, và **MCP client**. Kiến trúc lấy cảm hứng từ
@@ -52,7 +54,20 @@ SPA vanilla JS: chat streaming tool-call, bảng thống kê, skills, tools. RES
 Web chat dùng **SSE** (`GET /api/chat/stream`) để hiển thị tool-call theo thời
 gian thực; vẫn giữ `POST /api/chat` cho client không streaming.
 
-## Gateway đa nền tảng (Telegram · Discord · Slack)
+## Subagent — chạy song song nhiều workstream
+
+Agent có tool `spawn_subagents` để chia một việc lớn thành nhiều nhiệm vụ con
+chạy **song song** (ThreadPoolExecutor), mỗi subagent một session riêng. Có guard
+chống đệ quy (subagent không spawn subagent).
+
+```python
+from hismes.agent.subagent import SubagentRunner
+runner = SubagentRunner(agent, max_workers=4)
+for r in runner.run_parallel(["nghiên cứu A", "tóm tắt B", "tính toán C"]):
+    print(r.task, "→", r.output)
+```
+
+## Gateway đa nền tảng (Telegram · Discord · Slack · Signal · WhatsApp)
 
 Đặt token cho kênh muốn dùng rồi chạy một lệnh — gateway tự bật mọi kênh có token:
 
@@ -78,6 +93,11 @@ gw.start()     # mỗi channel chạy trên thread riêng
 - **Telegram**: Bot API long-polling.
 - **Discord**: Gateway WebSocket (HELLO/IDENTIFY/heartbeat/MESSAGE_CREATE) + gửi qua REST.
 - **Slack**: Socket Mode (apps.connections.open → WS, ack envelope) + chat.postMessage.
+- **Signal**: signal-cli-rest-api (poll `/v1/receive`, gửi `/v2/send`).
+- **WhatsApp**: Meta Cloud API — webhook nhận (verify + messages) + Graph API gửi.
+
+Env tương ứng: `SIGNAL_BASE_URL`+`SIGNAL_NUMBER`, `WHATSAPP_PHONE_ID`+`WHATSAPP_TOKEN`
+(+`WHATSAPP_VERIFY_TOKEN`).
 
 Mỗi cuộc trò chuyện là một session riêng (`telegram:<chat_id>`, `discord:<channel>`,
 `slack:<channel>`) → memory tách biệt. WebSocket client tự viết theo RFC 6455 (stdlib).
@@ -101,7 +121,8 @@ bền vững trong volume `hismes-data` (memory DB + skill học được).
 | Memory | `src/hismes/memory/store.py` | SQLite FTS5: memories, session search, user profile |
 | Tools | `src/hismes/tools/` | Registry + builtin (file/shell/http/calc/memory) |
 | Skills | `src/hismes/skills/` | SKILL.md loader + tự sinh skill (learning loop) |
-| Gateway | `src/hismes/gateway/` | **Telegram** (long-poll) · **Discord** (Gateway WS) · **Slack** (Socket Mode) |
+| Agent subagent | `src/hismes/agent/subagent.py` | Spawn nhiều workstream song song (ThreadPool) |
+| Gateway | `src/hismes/gateway/` | **Telegram·Discord·Slack·Signal·WhatsApp** (poll / WS / webhook) |
 | Connectors | `src/hismes/connectors/ws.py` | WebSocket client RFC 6455 tự viết (stdlib socket+ssl) |
 | Web | `src/hismes/web/server.py` | Dashboard stdlib http.server: SPA + REST + **SSE streaming** |
 | Scheduler | `src/hismes/scheduler/` | Cron job nền |
@@ -126,7 +147,7 @@ print(agent.stats())
 ## Kiểm thử
 
 ```bash
-PYTHONPATH=src python -m pytest tests/ -q     # 25 test, offline
+PYTHONPATH=src python -m pytest tests/ -q     # 34 test, offline
 ```
 
 ## Giấy phép

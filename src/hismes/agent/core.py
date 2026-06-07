@@ -46,6 +46,9 @@ class Agent:
         self.skills.load_all()
         self.provider = provider or build_provider(self.config)
         self.permission_cb = permission_cb or (lambda n, a: True)
+        # Subagent: tool spawn_subagents chạy nhiều workstream song song
+        from .subagent import register_subagent_tool
+        register_subagent_tool(self)
 
     # ── System prompt động (chèn skill index + profile) ──
     def _system_prompt(self) -> str:

@@ -105,7 +105,8 @@ def main(argv: list[str] | None = None) -> int:
         serve(agent, port=port)
     elif cmd == "gateway":
         import os
-        from ..gateway import Gateway, TelegramChannel, DiscordChannel, SlackChannel
+        from ..gateway import (Gateway, TelegramChannel, DiscordChannel,
+                               SlackChannel, SignalChannel, WhatsAppChannel)
         gw = Gateway(agent)
         if os.getenv("TELEGRAM_TOKEN"):
             gw.register(TelegramChannel(token=os.environ["TELEGRAM_TOKEN"]))
@@ -114,9 +115,19 @@ def main(argv: list[str] | None = None) -> int:
         if os.getenv("SLACK_APP_TOKEN") and os.getenv("SLACK_BOT_TOKEN"):
             gw.register(SlackChannel(app_token=os.environ["SLACK_APP_TOKEN"],
                                      bot_token=os.environ["SLACK_BOT_TOKEN"]))
+        if os.getenv("SIGNAL_BASE_URL") and os.getenv("SIGNAL_NUMBER"):
+            gw.register(SignalChannel(base_url=os.environ["SIGNAL_BASE_URL"],
+                                      number=os.environ["SIGNAL_NUMBER"]))
+        if os.getenv("WHATSAPP_PHONE_ID") and os.getenv("WHATSAPP_TOKEN"):
+            gw.register(WhatsAppChannel(
+                phone_id=os.environ["WHATSAPP_PHONE_ID"],
+                token=os.environ["WHATSAPP_TOKEN"],
+                verify_token=os.getenv("WHATSAPP_VERIFY_TOKEN", "hismes"),
+                port=int(os.getenv("WHATSAPP_PORT", "8081"))))
         if not gw.channels:
-            print("Cần ít nhất một kênh: TELEGRAM_TOKEN / DISCORD_TOKEN / "
-                  "SLACK_APP_TOKEN+SLACK_BOT_TOKEN trong env.")
+            print("Cần ít nhất một kênh trong env: TELEGRAM_TOKEN / DISCORD_TOKEN / "
+                  "SLACK_APP_TOKEN+SLACK_BOT_TOKEN / SIGNAL_BASE_URL+SIGNAL_NUMBER / "
+                  "WHATSAPP_PHONE_ID+WHATSAPP_TOKEN.")
             return 1
         print(f"[Hismes] Gateway: {gw.stats()}. Ctrl+C để dừng.")
         gw.start()

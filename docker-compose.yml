@@ -26,6 +26,11 @@ services:
       DISCORD_TOKEN: ${DISCORD_TOKEN:-}
       SLACK_APP_TOKEN: ${SLACK_APP_TOKEN:-}
       SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SIGNAL_BASE_URL: ${SIGNAL_BASE_URL:-}
+      SIGNAL_NUMBER: ${SIGNAL_NUMBER:-}
+      WHATSAPP_PHONE_ID: ${WHATSAPP_PHONE_ID:-}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-hismes}
     volumes:
       - hismes-data:/data
     restart: unless-stopped
