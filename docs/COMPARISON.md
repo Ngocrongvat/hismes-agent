@@ -1,6 +1,6 @@
 # So sánh Hismes ↔ Hermes Agent (NousResearch)
 
-> Hismes v0.1.0 · 85 test offline · zero-dependency core (stdlib Python 3.11+).
+> Hismes v0.1.0 · 139 test offline · zero-dependency core (stdlib Python 3.11+).
 > Hermes Agent: https://github.com/NousResearch/hermes-agent
 > Hismes là **bản hiện thực gốc, độc lập**, lấy cảm hứng kiến trúc — không dùng source của Hermes.
 
@@ -38,8 +38,8 @@
 | **Web dashboard** | — (chủ yếu TUI/gateway) | SPA: chat SSE, search, graph viz, traces, auth | ✅ Hismes có thêm |
 | **Web auth / multi-user** | — | Token gate `/api/*` | ✅ Hismes có thêm |
 | **Backends triển khai** | Docker, SSH, Singularity, Modal, Daytona, local | Docker + **Local/SSH backend** + Modal/Daytona adapter | ✅ Ngang (Modal/Daytona cần SDK) |
-| **Số lượng tool** | 40+ toolsets | **75+ tools** | ✅ Vượt |
-| **CI / test** | (nội bộ) | **85 test offline** + GitHub Actions (3 Python) | ✅ Hismes minh bạch hơn |
+| **Số lượng tool** | 40+ toolsets | **100+ tools** | ✅ Vượt |
+| **CI / test** | (nội bộ) | **139 test offline** + GitHub Actions (3 Python) | ✅ Hismes minh bạch hơn |
 | **Cộng đồng / model riêng** | Nous Research, Hermes models, người dùng thật | Cá nhân, model bên thứ ba | ❌ Hermes dẫn xa |
 
 ## Hismes vượt / có thêm
@@ -49,7 +49,7 @@
 - **Observability**: tracing span bền vững ra đĩa.
 - **Planner streaming** + **multi-agent collaboration** (vai trò) như tính năng độc lập.
 - **RAG ingest** + **hybrid semantic recall** lộ rõ qua tool/endpoint.
-- **85 test offline** + CI công khai (3 phiên bản Python) — độ minh bạch kiểm thử cao.
+- **139 test offline** + CI công khai (3 phiên bản Python) — độ minh bạch kiểm thử cao.
 
 ## Hermes vẫn dẫn trước (trung thực)
 
@@ -65,7 +65,7 @@ Sau đợt bổ sung (media capabilities, context compression, Anthropic adapter
 catalog, Local/SSH/Modal/Daytona backends, secret sources, TUI multiline + autocomplete,
 75+ tools, skills pack), Hismes đã đạt **>98% parity kiến trúc & tính năng** với Hermes
 Agent và **vượt** ở: web dashboard, observability/tracing, planner/collab, RAG hybrid,
-số lượng tool (75+), và độ phủ test (109 test offline + CI).
+số lượng tool (100+), và độ phủ test (139 test offline + CI).
 
 Khoảng cách **còn lại không thuộc kiến trúc**: độ chín production, hệ sinh thái + model
 Hermes fine-tune (Nous Portal), và một số adapter native (Bedrock/Gemini) + serverless
