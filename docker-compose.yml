@@ -1,0 +1,35 @@
+services:
+  hismes-web:
+    build: .
+    image: hismes-agent:latest
+    ports:
+      - "8800:8800"
+    environment:
+      # Cấu hình LLM (bỏ trống → EchoProvider offline)
+      HISMES_BASE_URL: ${HISMES_BASE_URL:-https://openrouter.ai/api/v1}
+      HISMES_MODEL: ${HISMES_MODEL:-anthropic/claude-3.5-sonnet}
+      HISMES_API_KEY: ${HISMES_API_KEY:-}
+    volumes:
+      - hismes-data:/data
+    restart: unless-stopped
+
+  # Bật khi cần gateway đa kênh (Telegram/Discord/Slack)
+  hismes-gateway:
+    build: .
+    image: hismes-agent:latest
+    command: ["python", "-m", "hismes.cli.main", "gateway"]
+    environment:
+      HISMES_BASE_URL: ${HISMES_BASE_URL:-https://openrouter.ai/api/v1}
+      HISMES_MODEL: ${HISMES_MODEL:-anthropic/claude-3.5-sonnet}
+      HISMES_API_KEY: ${HISMES_API_KEY:-}
+      TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}
+      DISCORD_TOKEN: ${DISCORD_TOKEN:-}
+      SLACK_APP_TOKEN: ${SLACK_APP_TOKEN:-}
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+    volumes:
+      - hismes-data:/data
+    restart: unless-stopped
+    profiles: ["gateway"]   # chỉ chạy khi: docker compose --profile gateway up
+
+volumes:
+  hismes-data:

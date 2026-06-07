@@ -14,6 +14,9 @@ Chạy: PYTHONPATH=src python -m hismes.web.server [port]
 from __future__ import annotations
 
 import json
+import queue
+import threading
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DEFAULT_PORT = 8800
@@ -40,9 +43,57 @@ def make_handler(agent):
             self.end_headers()
             self.wfile.write(body)
 
+        def _sse_chat(self, qs):
+            """Server-Sent Events: stream tool-call/result/text trong lúc agent chạy."""
+            msg = (qs.get("message", [""])[0]).strip()
+            session = qs.get("session", ["web"])[0]
+            # SSE không có Content-Length → phải đóng kết nối sau khi xong để
+            # client (đọc tới EOF) không treo chờ keep-alive.
+            self.close_connection = True
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            if not msg:
+                self._sse_emit("error", {"error": "empty message"})
+                return
+
+            q: queue.Queue = queue.Queue()
+            DONE = object()
+
+            def run():
+                try:
+                    reply = agent.chat(msg, session=session,
+                                       on_event=lambda e: q.put(("event", {"kind": e.kind, "data": e.data})))
+                    q.put(("reply", {"reply": reply}))
+                except Exception as exc:
+                    q.put(("error", {"error": str(exc)}))
+                finally:
+                    q.put(DONE)
+
+            threading.Thread(target=run, daemon=True).start()
+            while True:
+                item = q.get()
+                if item is DONE:
+                    break
+                kind, data = item
+                self._sse_emit(kind, data)
+
+        def _sse_emit(self, event: str, data: dict):
+            try:
+                self.wfile.write(f"event: {event}\n".encode())
+                self.wfile.write(f"data: {json.dumps(data, ensure_ascii=False)}\n\n".encode())
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionError):
+                pass
+
         def do_GET(self):
             if self.path == "/" or self.path.startswith("/?"):
                 return self._html(PAGE)
+            if self.path.startswith("/api/chat/stream"):
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                return self._sse_chat(qs)
             if self.path == "/api/stats":
                 return self._json(agent.stats())
             if self.path == "/api/memories":
@@ -112,11 +163,14 @@ small{color:var(--mut)}
 const $=s=>document.querySelector(s);const log=$("#log");let session="web-"+Math.random().toString(36).slice(2,8);
 function add(cls,txt){const d=document.createElement("div");d.className="msg "+cls;d.textContent=txt;log.appendChild(d);log.scrollTop=log.scrollHeight}
 function addEvt(txt){const d=document.createElement("div");d.className="evt";d.textContent=txt;log.appendChild(d);log.scrollTop=log.scrollHeight}
-async function send(){const v=$("#inp").value.trim();if(!v)return;$("#inp").value="";add("user",v);
-  try{const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:v,session})});
-    const j=await r.json();(j.events||[]).forEach(e=>{if(e.kind==="tool_call")addEvt("🔧 "+e.data.name+"("+JSON.stringify(e.data.arguments)+")");
-      else if(e.kind==="tool_result")addEvt("↳ "+JSON.stringify(e.data.output).slice(0,160))});
-    add("bot",j.reply||j.error||"(không có phản hồi)")}catch(e){add("bot","Lỗi: "+e)}refresh()}
+function send(){const v=$("#inp").value.trim();if(!v)return;$("#inp").value="";add("user",v);
+  const url="/api/chat/stream?message="+encodeURIComponent(v)+"&session="+encodeURIComponent(session);
+  const es=new EventSource(url);
+  es.addEventListener("event",ev=>{const e=JSON.parse(ev.data);
+    if(e.kind==="tool_call")addEvt("🔧 "+e.data.name+"("+JSON.stringify(e.data.arguments)+")");
+    else if(e.kind==="tool_result")addEvt("↳ "+JSON.stringify(e.data.output).slice(0,160))});
+  es.addEventListener("reply",ev=>{add("bot",JSON.parse(ev.data).reply||"(không có phản hồi)");es.close();refresh()});
+  es.addEventListener("error",ev=>{try{add("bot","Lỗi: "+JSON.parse(ev.data).error)}catch(_){}es.close()})}
 $("#inp").addEventListener("keydown",e=>{if(e.key==="Enter")send()});
 async function refresh(){const s=await(await fetch("/api/stats")).json();$("#prov").textContent=s.provider+" · "+s.model;
   $("#stats").innerHTML=`<div>Tools: <b>${s.tools}</b></div><div>Skills: <b>${s.skills}</b></div>
@@ -139,8 +193,10 @@ def serve(agent, port: int = DEFAULT_PORT, host: str = "127.0.0.1"):
 
 
 if __name__ == "__main__":
+    import os
     import sys
     from ..agent.core import Agent
     from ..config import Config
     p = int(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PORT
-    serve(Agent(config=Config.load()), port=p)
+    host = os.getenv("HISMES_HOST", "127.0.0.1")  # đặt 0.0.0.0 trong container
+    serve(Agent(config=Config.load()), port=p, host=host)

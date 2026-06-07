@@ -105,22 +105,27 @@ def main(argv: list[str] | None = None) -> int:
         serve(agent, port=port)
     elif cmd == "gateway":
         import os
-        from ..gateway import Gateway, TelegramChannel
+        from ..gateway import Gateway, TelegramChannel, DiscordChannel, SlackChannel
         gw = Gateway(agent)
-        token = os.getenv("TELEGRAM_TOKEN")
-        if token:
-            gw.register(TelegramChannel(token=token))
-            print(f"[Hismes] Gateway: {gw.stats()}. Ctrl+C để dừng.")
-            gw.start()
-            try:
-                import time
-                while True:
-                    time.sleep(5)
-            except KeyboardInterrupt:
-                print("\n[Hismes] Dừng gateway.")
-        else:
-            print("Cần TELEGRAM_TOKEN trong env để chạy gateway Telegram.")
+        if os.getenv("TELEGRAM_TOKEN"):
+            gw.register(TelegramChannel(token=os.environ["TELEGRAM_TOKEN"]))
+        if os.getenv("DISCORD_TOKEN"):
+            gw.register(DiscordChannel(token=os.environ["DISCORD_TOKEN"]))
+        if os.getenv("SLACK_APP_TOKEN") and os.getenv("SLACK_BOT_TOKEN"):
+            gw.register(SlackChannel(app_token=os.environ["SLACK_APP_TOKEN"],
+                                     bot_token=os.environ["SLACK_BOT_TOKEN"]))
+        if not gw.channels:
+            print("Cần ít nhất một kênh: TELEGRAM_TOKEN / DISCORD_TOKEN / "
+                  "SLACK_APP_TOKEN+SLACK_BOT_TOKEN trong env.")
             return 1
+        print(f"[Hismes] Gateway: {gw.stats()}. Ctrl+C để dừng.")
+        gw.start()
+        try:
+            import time
+            while True:
+                time.sleep(5)
+        except KeyboardInterrupt:
+            print("\n[Hismes] Dừng gateway.")
     else:
         print(f"Lệnh không rõ: {cmd}\n{__doc__}")
         return 1

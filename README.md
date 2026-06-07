@@ -49,23 +49,48 @@ PYTHONPATH=src python -m hismes.cli.main web 9000     # cổng tùy chọn
 SPA vanilla JS: chat streaming tool-call, bảng thống kê, skills, tools. REST API:
 `GET /api/stats|memories|skills|tools`, `POST /api/chat {message, session}`.
 
-## Gateway Telegram
+Web chat dùng **SSE** (`GET /api/chat/stream`) để hiển thị tool-call theo thời
+gian thực; vẫn giữ `POST /api/chat` cho client không streaming.
+
+## Gateway đa nền tảng (Telegram · Discord · Slack)
+
+Đặt token cho kênh muốn dùng rồi chạy một lệnh — gateway tự bật mọi kênh có token:
 
 ```bash
-export TELEGRAM_TOKEN=123456:ABC...      # token từ @BotFather
+export TELEGRAM_TOKEN=123:ABC          # @BotFather
+export DISCORD_TOKEN=...                # Bot token (bật intent MESSAGE CONTENT)
+export SLACK_APP_TOKEN=xapp-...         # Socket Mode app-level token
+export SLACK_BOT_TOKEN=xoxb-...         # Bot token
 PYTHONPATH=src python -m hismes.cli.main gateway
 ```
 
 Hoặc bằng code:
 
 ```python
-from hismes.gateway import Gateway, TelegramChannel
+from hismes.gateway import Gateway, TelegramChannel, DiscordChannel, SlackChannel
 gw = Gateway(agent)
 gw.register(TelegramChannel(token="..."))
-gw.start()     # mỗi channel long-poll trên thread riêng
+gw.register(DiscordChannel(token="..."))                      # Gateway WS + REST
+gw.register(SlackChannel(app_token="xapp-", bot_token="xoxb-"))  # Socket Mode
+gw.start()     # mỗi channel chạy trên thread riêng
 ```
 
-Mỗi người dùng Telegram là một session riêng (`telegram:<chat_id>`) — memory tách biệt.
+- **Telegram**: Bot API long-polling.
+- **Discord**: Gateway WebSocket (HELLO/IDENTIFY/heartbeat/MESSAGE_CREATE) + gửi qua REST.
+- **Slack**: Socket Mode (apps.connections.open → WS, ack envelope) + chat.postMessage.
+
+Mỗi cuộc trò chuyện là một session riêng (`telegram:<chat_id>`, `discord:<channel>`,
+`slack:<channel>`) → memory tách biệt. WebSocket client tự viết theo RFC 6455 (stdlib).
+
+## Docker
+
+```bash
+docker compose up -d                          # web dashboard → :8800
+docker compose --profile gateway up -d        # + gateway đa kênh
+```
+
+Cấu hình qua env (`HISMES_API_KEY`, `HISMES_MODEL`, `TELEGRAM_TOKEN`…). Dữ liệu
+bền vững trong volume `hismes-data` (memory DB + skill học được).
 
 ## Kiến trúc
 
@@ -76,8 +101,9 @@ Mỗi người dùng Telegram là một session riêng (`telegram:<chat_id>`) �
 | Memory | `src/hismes/memory/store.py` | SQLite FTS5: memories, session search, user profile |
 | Tools | `src/hismes/tools/` | Registry + builtin (file/shell/http/calc/memory) |
 | Skills | `src/hismes/skills/` | SKILL.md loader + tự sinh skill (learning loop) |
-| Gateway | `src/hismes/gateway/` | Đa nền tảng — **Telegram adapter thật** (long-poll) + khung Channel |
-| Web | `src/hismes/web/server.py` | Dashboard stdlib http.server: SPA + REST API + chat |
+| Gateway | `src/hismes/gateway/` | **Telegram** (long-poll) · **Discord** (Gateway WS) · **Slack** (Socket Mode) |
+| Connectors | `src/hismes/connectors/ws.py` | WebSocket client RFC 6455 tự viết (stdlib socket+ssl) |
+| Web | `src/hismes/web/server.py` | Dashboard stdlib http.server: SPA + REST + **SSE streaming** |
 | Scheduler | `src/hismes/scheduler/` | Cron job nền |
 | MCP | `src/hismes/mcp/` | Client stdio JSON-RPC, nạp tool ngoài |
 | CLI | `src/hismes/cli/main.py` | REPL + slash command |
@@ -100,7 +126,7 @@ print(agent.stats())
 ## Kiểm thử
 
 ```bash
-PYTHONPATH=src python -m pytest tests/ -q     # 19 test, offline
+PYTHONPATH=src python -m pytest tests/ -q     # 25 test, offline
 ```
 
 ## Giấy phép
