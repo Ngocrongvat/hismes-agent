@@ -43,3 +43,11 @@ class EchoProvider(LLMProvider):
             return ChatResult(tool_calls=[ToolCall("c1", "now", {})], finish_reason="tool_calls")
 
         return ChatResult(text=f"(echo, chưa cấu hình LLM) Bạn nói: {last_user}")
+
+    def stream(self, messages, tools=None, model=None, temperature=0.7):
+        res = self.chat(messages, tools=tools, model=model, temperature=temperature)
+        if res.text and not res.tool_calls:
+            words = res.text.split(" ")
+            for i, w in enumerate(words):
+                yield ("text", w + (" " if i < len(words) - 1 else ""))
+        yield ("result", res)

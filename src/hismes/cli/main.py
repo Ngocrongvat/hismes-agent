@@ -25,7 +25,7 @@ except Exception:
 from ..agent.core import Agent, AgentEvent
 from ..config import Config
 
-SLASH = """Lệnh: /help /stats /skills /tools /model <m> /exit"""
+SLASH = """Lệnh: /help /stats /skills /tools /cron /ingest <file> /model <m> /exit"""
 
 
 def _ask_permission(name: str, args: dict) -> bool:
@@ -72,9 +72,20 @@ def repl(agent: Agent) -> None:
         if line.startswith("/model "):
             agent.config.model = line.split(" ", 1)[1].strip()
             print(f"  model → {agent.config.model}"); continue
+        if line == "/cron":
+            for j in agent.scheduler.list():
+                print(f"  - {j['name']} mỗi {j['interval']}s: {(j.get('spec') or {}).get('prompt','')}")
+            continue
+        if line.startswith("/ingest "):
+            path = line.split(" ", 1)[1].strip()
+            from ..memory.ingest import Ingestor
+            print("  " + str(Ingestor(agent.store).ingest_file(path))); continue
 
-        reply = agent.chat(line, session=session, on_event=_on_event)
-        print(f"\nHismes> {reply}")
+        # Streaming token-by-token ra terminal
+        print("\nHismes> ", end="", flush=True)
+        for tok in agent.chat_stream(line, session=session, on_event=_on_event):
+            print(tok, end="", flush=True)
+        print()
 
 
 def main(argv: list[str] | None = None) -> int:

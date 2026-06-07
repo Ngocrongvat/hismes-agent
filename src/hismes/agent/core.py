@@ -49,6 +49,16 @@ class Agent:
         # Subagent: tool spawn_subagents chạy nhiều workstream song song
         from .subagent import register_subagent_tool
         register_subagent_tool(self)
+        # RAG: tool ingest_text / ingest_file → chunk vào memory, recall qua FTS5
+        from ..memory.ingest import register_ingest_tools
+        register_ingest_tools(self.tools, self.store)
+        # Cron bền vững: job dạng prompt, lưu ra đĩa, tự khôi phục khi khởi động
+        from ..scheduler.cron import Scheduler
+        self.scheduler = Scheduler(
+            store_path=f"{self.config.data_dir}/cron.json",
+            action_resolver=self._make_cron_action,
+        )
+        self.scheduler.load()
 
     # ── System prompt động (chèn skill index + profile) ──
     def _system_prompt(self) -> str:
@@ -118,6 +128,72 @@ class Agent:
         self.store.log_message(session, "assistant", final_text)
         return final_text
 
+    # ── Streaming token-by-token (generator yield từng mẩu text) ──
+    def chat_stream(self, user_input: str, session: str | None = None,
+                    on_event=None):
+        """Generator yield từng mẩu text của câu trả lời cuối. Tool events qua on_event."""
+        session = session or "default"
+        emit = on_event or (lambda e: None)
+        self.store.log_message(session, "user", user_input)
+
+        messages = [{"role": "system", "content": self._system_prompt()}]
+        messages.extend(self.store.session_history(session, limit=20))
+        tool_schemas = self.tools.schemas()
+        final_text = ""
+
+        for _ in range(self.config.max_tool_iterations):
+            result = None
+            buf = []
+            for kind, data in self.provider.stream(
+                messages, tools=tool_schemas, model=self.config.model,
+                temperature=self.config.temperature,
+            ):
+                if kind == "text":
+                    buf.append(data)
+                    emit(AgentEvent("token", {"text": data}))
+                    yield data
+                elif kind == "result":
+                    result = data
+            if result is None:
+                break
+            if not result.wants_tools:
+                final_text = result.text or "".join(buf)
+                break
+
+            messages.append({
+                "role": "assistant", "content": result.text or None,
+                "tool_calls": [{
+                    "id": tc.id, "type": "function",
+                    "function": {"name": tc.name, "arguments": json.dumps(tc.arguments)},
+                } for tc in result.tool_calls],
+            })
+            for tc in result.tool_calls:
+                tool = self.tools.get(tc.name)
+                emit(AgentEvent("tool_call", {"name": tc.name, "arguments": tc.arguments}))
+                if tool and tool.dangerous and not self.permission_cb(tc.name, tc.arguments):
+                    output = {"error": "permission denied by user"}
+                else:
+                    output = self.tools.call(tc.name, tc.arguments)
+                emit(AgentEvent("tool_result", {"name": tc.name, "output": output}))
+                messages.append({
+                    "role": "tool", "tool_call_id": tc.id,
+                    "content": json.dumps(output, ensure_ascii=False),
+                })
+        self.store.log_message(session, "assistant", final_text)
+
+    # ── Cron: job chạy một prompt định kỳ (bền vững qua đĩa) ──
+    def _make_cron_action(self, spec: dict):
+        prompt = spec.get("prompt", "")
+
+        def action():
+            self.chat(prompt, session="cron")
+        return action
+
+    def add_cron(self, name: str, interval: float, prompt: str):
+        """Lập lịch chạy `prompt` mỗi `interval` giây; lưu ra đĩa."""
+        return self.scheduler.add(name, interval, self._make_cron_action({"prompt": prompt}),
+                                  spec={"prompt": prompt})
+
     # ── Learning loop: tự sinh skill từ một quy trình thành công ──
     def learn_skill(self, name: str, description: str, steps: str):
         skill = self.skills.create(name, description, steps)
@@ -130,6 +206,7 @@ class Agent:
             "model": self.config.model,
             "tools": len(self.tools),
             "skills": len(self.skills.all()),
+            "cron_jobs": len(self.scheduler.list()),
             "memory": self.store.stats(),
         }
 

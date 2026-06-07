@@ -45,3 +45,14 @@ class LLMProvider(ABC):
     ) -> ChatResult:
         """messages: định dạng OpenAI chat (role/content/tool_calls/tool_call_id)."""
         ...
+
+    def stream(self, messages, tools=None, model=None, temperature=0.7):
+        """Generator: yield ("text", delta) cho từng mẩu, kết thúc ("result", ChatResult).
+
+        Mặc định không streaming — gọi chat() rồi phát một lần. Provider hỗ trợ
+        streaming nên override để phát token tăng dần.
+        """
+        res = self.chat(messages, tools=tools, model=model, temperature=temperature)
+        if res.text:
+            yield ("text", res.text)
+        yield ("result", res)

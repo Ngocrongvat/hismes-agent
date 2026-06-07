@@ -59,14 +59,21 @@ def make_handler(agent):
                 self._sse_emit("error", {"error": "empty message"})
                 return
 
+            # Stream token-by-token; tool events qua callback (đẩy vào queue cùng tokens)
             q: queue.Queue = queue.Queue()
             DONE = object()
 
             def run():
                 try:
-                    reply = agent.chat(msg, session=session,
-                                       on_event=lambda e: q.put(("event", {"kind": e.kind, "data": e.data})))
-                    q.put(("reply", {"reply": reply}))
+                    parts = []
+                    for tok in agent.chat_stream(
+                        msg, session=session,
+                        on_event=lambda e: q.put(("event", {"kind": e.kind, "data": e.data}))
+                        if e.kind in ("tool_call", "tool_result") else None,
+                    ):
+                        parts.append(tok)
+                        q.put(("token", {"text": tok}))
+                    q.put(("reply", {"reply": "".join(parts)}))
                 except Exception as exc:
                     q.put(("error", {"error": str(exc)}))
                 finally:
@@ -78,7 +85,8 @@ def make_handler(agent):
                 if item is DONE:
                     break
                 kind, data = item
-                self._sse_emit(kind, data)
+                if data is not None:
+                    self._sse_emit(kind, data)
 
         def _sse_emit(self, event: str, data: dict):
             try:
@@ -104,24 +112,39 @@ def make_handler(agent):
                                    for s in agent.skills.all()])
             if self.path == "/api/tools":
                 return self._json([{"name": n} for n in agent.tools.names()])
+            if self.path.startswith("/api/search"):
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                q = (qs.get("q", [""])[0]).strip()
+                hits = agent.store.search_messages(q, limit=20) if q else []
+                return self._json(hits)
             return self._json({"error": "not found"}, 404)
 
         def do_POST(self):
-            if self.path != "/api/chat":
-                return self._json({"error": "not found"}, 404)
             length = int(self.headers.get("Content-Length", 0))
             try:
                 payload = json.loads(self.rfile.read(length).decode() or "{}")
             except json.JSONDecodeError:
                 return self._json({"error": "bad json"}, 400)
-            msg = (payload.get("message") or "").strip()
-            session = payload.get("session") or "web"
-            if not msg:
-                return self._json({"error": "empty message"}, 400)
-            events = []
-            reply = agent.chat(msg, session=session,
-                               on_event=lambda e: events.append({"kind": e.kind, "data": e.data}))
-            return self._json({"reply": reply, "events": events})
+
+            if self.path == "/api/ingest":
+                text = (payload.get("text") or "").strip()
+                source = payload.get("source") or "web"
+                if not text:
+                    return self._json({"error": "empty text"}, 400)
+                from ..memory.ingest import Ingestor
+                return self._json(Ingestor(agent.store).ingest_text(text, source=source))
+
+            if self.path == "/api/chat":
+                msg = (payload.get("message") or "").strip()
+                session = payload.get("session") or "web"
+                if not msg:
+                    return self._json({"error": "empty message"}, 400)
+                events = []
+                reply = agent.chat(msg, session=session,
+                                   on_event=lambda e: events.append({"kind": e.kind, "data": e.data}))
+                return self._json({"reply": reply, "events": events})
+
+            return self._json({"error": "not found"}, 404)
 
     return Handler
 
@@ -154,7 +177,11 @@ small{color:var(--mut)}
       <button onclick="send()">Gửi</button></div>
   </div>
   <div>
-    <div class="panel"><h3>Thống kê</h3><div class="list" id="stats">…</div></div>
+    <div class="panel"><h3>Tìm trong hội thoại</h3>
+      <div class="row" style="margin-top:0"><input id="sq" placeholder="từ khóa…">
+        <button onclick="search()">Tìm</button></div>
+      <div class="list" id="results" style="margin-top:8px"></div></div>
+    <div class="panel" style="margin-top:16px"><h3>Thống kê</h3><div class="list" id="stats">…</div></div>
     <div class="panel" style="margin-top:16px"><h3>Skills</h3><div class="list" id="skills"></div></div>
     <div class="panel" style="margin-top:16px"><h3>Tools</h3><div class="list" id="tools"></div></div>
   </div>
@@ -165,13 +192,21 @@ function add(cls,txt){const d=document.createElement("div");d.className="msg "+c
 function addEvt(txt){const d=document.createElement("div");d.className="evt";d.textContent=txt;log.appendChild(d);log.scrollTop=log.scrollHeight}
 function send(){const v=$("#inp").value.trim();if(!v)return;$("#inp").value="";add("user",v);
   const url="/api/chat/stream?message="+encodeURIComponent(v)+"&session="+encodeURIComponent(session);
-  const es=new EventSource(url);
-  es.addEventListener("event",ev=>{const e=JSON.parse(ev.data);
+  const es=new EventSource(url);let bubble=null;
+  es.addEventListener("token",ev=>{const t=JSON.parse(ev.data).text;
+    if(!bubble){bubble=document.createElement("div");bubble.className="msg bot";log.appendChild(bubble)}
+    bubble.textContent+=t;log.scrollTop=log.scrollHeight});
+  es.addEventListener("event",ev=>{const e=JSON.parse(ev.data);bubble=null;
     if(e.kind==="tool_call")addEvt("🔧 "+e.data.name+"("+JSON.stringify(e.data.arguments)+")");
     else if(e.kind==="tool_result")addEvt("↳ "+JSON.stringify(e.data.output).slice(0,160))});
-  es.addEventListener("reply",ev=>{add("bot",JSON.parse(ev.data).reply||"(không có phản hồi)");es.close();refresh()});
+  es.addEventListener("reply",ev=>{const r=JSON.parse(ev.data).reply;
+    if(!bubble&&r)add("bot",r);es.close();refresh()});
   es.addEventListener("error",ev=>{try{add("bot","Lỗi: "+JSON.parse(ev.data).error)}catch(_){}es.close()})}
+async function search(){const q=$("#sq").value.trim();if(!q)return;
+  const r=await(await fetch("/api/search?q="+encodeURIComponent(q))).json();
+  $("#results").innerHTML=r.map(x=>`<div><small>${x.role}</small> ${(x.content||"").slice(0,90)}</div>`).join("")||"<small>không thấy</small>"}
 $("#inp").addEventListener("keydown",e=>{if(e.key==="Enter")send()});
+$("#sq").addEventListener("keydown",e=>{if(e.key==="Enter")search()});
 async function refresh(){const s=await(await fetch("/api/stats")).json();$("#prov").textContent=s.provider+" · "+s.model;
   $("#stats").innerHTML=`<div>Tools: <b>${s.tools}</b></div><div>Skills: <b>${s.skills}</b></div>
     <div>Memories: <b>${s.memory.memories}</b></div><div>Messages: <b>${s.memory.messages}</b></div>

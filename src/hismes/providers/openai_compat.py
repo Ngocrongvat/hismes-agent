@@ -70,3 +70,71 @@ class OpenAICompatProvider(LLMProvider):
             finish_reason="tool_calls" if tool_calls else choice.get("finish_reason", "stop"),
             raw=data,
         )
+
+    def stream(self, messages, tools=None, model=None, temperature=0.7):
+        """Streaming SSE: phát từng delta text, gộp dần tool_call deltas."""
+        payload = {
+            "model": model or self.model, "messages": messages,
+            "temperature": temperature, "stream": True,
+        }
+        if tools:
+            payload["tools"] = tools
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        req = urllib.request.Request(
+            f"{self.base_url}/chat/completions",
+            data=json.dumps(payload).encode(), headers=headers,
+        )
+        text_parts: list[str] = []
+        tool_acc: dict[int, dict] = {}   # index → {id, name, args(str)}
+        finish = "stop"
+        try:
+            resp = urllib.request.urlopen(req, timeout=120)
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode(errors="replace")[:300]
+            raise RuntimeError(f"LLM HTTP {e.code}: {detail}") from e
+        with resp:
+            for raw in resp:
+                line = raw.decode(errors="replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+                choice = (chunk.get("choices") or [{}])[0]
+                delta = choice.get("delta", {})
+                if delta.get("content"):
+                    text_parts.append(delta["content"])
+                    yield ("text", delta["content"])
+                for tc in delta.get("tool_calls") or []:
+                    idx = tc.get("index", 0)
+                    slot = tool_acc.setdefault(idx, {"id": "", "name": "", "args": ""})
+                    if tc.get("id"):
+                        slot["id"] = tc["id"]
+                    fn = tc.get("function", {})
+                    if fn.get("name"):
+                        slot["name"] = fn["name"]
+                    if fn.get("arguments"):
+                        slot["args"] += fn["arguments"]
+                if choice.get("finish_reason"):
+                    finish = choice["finish_reason"]
+
+        tool_calls = []
+        for idx in sorted(tool_acc):
+            slot = tool_acc[idx]
+            try:
+                args = json.loads(slot["args"] or "{}")
+            except json.JSONDecodeError:
+                args = {}
+            tool_calls.append(ToolCall(id=slot["id"] or f"call_{idx}",
+                                       name=slot["name"], arguments=args))
+        result = ChatResult(
+            text="".join(text_parts), tool_calls=tool_calls,
+            finish_reason="tool_calls" if tool_calls else finish,
+        )
+        yield ("result", result)

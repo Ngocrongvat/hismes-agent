@@ -51,8 +51,29 @@ PYTHONPATH=src python -m hismes.cli.main web 9000     # cổng tùy chọn
 SPA vanilla JS: chat streaming tool-call, bảng thống kê, skills, tools. REST API:
 `GET /api/stats|memories|skills|tools`, `POST /api/chat {message, session}`.
 
-Web chat dùng **SSE** (`GET /api/chat/stream`) để hiển thị tool-call theo thời
-gian thực; vẫn giữ `POST /api/chat` cho client không streaming.
+Web chat **streaming token-by-token** qua SSE (`GET /api/chat/stream`): hiển thị
+chữ chạy dần + tool-call real-time. Có ô **tìm trong hội thoại** (FTS5) và endpoint
+**RAG ingest**. REST đầy đủ: `GET /api/stats|memories|skills|tools|search?q=`,
+`POST /api/chat`, `POST /api/ingest {text, source}`.
+
+## RAG — nạp tài liệu vào bộ nhớ
+
+```python
+from hismes.memory.ingest import Ingestor
+Ingestor(agent.store).ingest_file("notes.md")     # chunk → memory (FTS5)
+agent.chat("Tóm tắt nội dung notes")               # recall tự động khi cần
+```
+
+Hoặc qua tool: `ingest_text`, `ingest_file`. Retrieval dùng FTS5/BM25 sẵn có.
+
+## Cron bền vững
+
+```python
+agent.add_cron("morning", 3600, "tóm tắt tin tức công nghệ")  # lưu data/cron.json
+agent.scheduler.start()                                        # chạy nền
+```
+
+Job (dạng prompt) được ghi ra đĩa và **tự khôi phục** khi agent khởi động lại.
 
 ## Subagent — chạy song song nhiều workstream
 
@@ -125,7 +146,8 @@ bền vững trong volume `hismes-data` (memory DB + skill học được).
 | Gateway | `src/hismes/gateway/` | **Telegram·Discord·Slack·Signal·WhatsApp** (poll / WS / webhook) |
 | Connectors | `src/hismes/connectors/ws.py` | WebSocket client RFC 6455 tự viết (stdlib socket+ssl) |
 | Web | `src/hismes/web/server.py` | Dashboard stdlib http.server: SPA + REST + **SSE streaming** |
-| Scheduler | `src/hismes/scheduler/` | Cron job nền |
+| RAG ingest | `src/hismes/memory/ingest.py` | Chunk tài liệu → memory; retrieval qua FTS5 |
+| Scheduler | `src/hismes/scheduler/` | Cron job nền — **bền vững ra đĩa**, tự khôi phục |
 | MCP | `src/hismes/mcp/` | Client stdio JSON-RPC, nạp tool ngoài |
 | CLI | `src/hismes/cli/main.py` | REPL + slash command |
 
@@ -147,7 +169,7 @@ print(agent.stats())
 ## Kiểm thử
 
 ```bash
-PYTHONPATH=src python -m pytest tests/ -q     # 34 test, offline
+PYTHONPATH=src python -m pytest tests/ -q     # 44 test, offline
 ```
 
 ## Giấy phép
