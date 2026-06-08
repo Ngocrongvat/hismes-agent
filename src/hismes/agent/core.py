@@ -59,6 +59,12 @@ class Agent:
         register_finance(self.tools)
         register_nlp(self.tools)
         register_automation(self.tools)
+        from ..tools.devops import register_devops
+        from ..tools.science import register_science
+        from ..tools.productivity import register_productivity
+        register_devops(self.tools)
+        register_science(self.tools)
+        register_productivity(self.tools, data_dir=self.config.data_dir)
         # Secret resolver (env + secrets.json)
         from ..secrets import SecretResolver
         self.secrets = SecretResolver(self.config.data_dir)

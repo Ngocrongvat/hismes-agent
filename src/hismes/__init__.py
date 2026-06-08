@@ -8,4 +8,4 @@ Bản hiện thực gốc, zero hard-dependency (lõi chỉ stdlib); cài extras
 để dùng model thật qua OpenAI-compatible endpoint (OpenAI/OpenRouter/local).
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
