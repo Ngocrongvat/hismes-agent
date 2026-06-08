@@ -70,3 +70,56 @@ số lượng tool (220+), và độ phủ test (216 test offline + CI).
 Khoảng cách **còn lại không thuộc kiến trúc**: độ chín production, hệ sinh thái + model
 Hermes fine-tune (Nous Portal), và một số adapter native (Bedrock/Gemini) + serverless
 cần SDK thương mại. Đây là vấn đề quy mô đội ngũ và thời gian vận hành, không phải thiết kế.
+
+## Bảng chấm điểm từng hạng mục (thang 10)
+
+> Điểm Hermes là **ước lượng** từ README/tài liệu công khai (không chạy được bản thật);
+> điểm Hismes dựa trên code đã có 226 test offline. 🔼 Hismes hơn · 🟰 hòa · 🔽 Hismes kém.
+
+| # | Hạng mục | Hermes | Hismes | |
+|---|---|:---:|:---:|:---:|
+| 1 | Ngôn ngữ / đóng gói | 9 | 9 | 🟰 |
+| 2 | Agent loop + tool execution | 10 | 9 | 🔽 |
+| 3 | Learning loop / tự sinh skill | 9 | 8 | 🔽 |
+| 4 | Skills (agentskills.io) | 8 | 9 | 🔼 |
+| 5 | Persistent memory (FTS5) | 9 | 9 | 🟰 |
+| 6 | Dialectic / associative memory | 9 | 8 | 🔽 |
+| 7 | Semantic embeddings | 8 | 7 | 🔽 |
+| 8 | Memory consolidation | 8 | 8 | 🟰 |
+| 9 | RAG ingest / retrieval | 6 | 9 | 🔼 |
+| 10 | Model flexibility (200+) | 10 | 8 | 🔽 |
+| 11 | Rate-limit / retry | 8 | 8 | 🟰 |
+| 12 | Streaming | 8 | 9 | 🔼 |
+| 13 | Multi-platform gateway | 9 | 9 | 🟰 |
+| 14 | Terminal TUI | 9 | 7 | 🔽 |
+| 15 | Media providers (search/image/tts/browser) | 9 | 6 | 🔽 |
+| 16 | Context compression | 9 | 7 | 🔽 |
+| 17 | LLM adapters native | 10 | 7 | 🔽 |
+| 18 | Model metadata | 9 | 7 | 🔽 |
+| 19 | Secret sources | 8 | 6 | 🔽 |
+| 20 | Cron / scheduled | 8 | 9 | 🔼 |
+| 21 | Subagents / distributed | 9 | 7 | 🔽 |
+| 22 | Multi-agent collaboration | 7 | 8 | 🔼 |
+| 23 | Multi-step planner | 7 | 8 | 🔼 |
+| 24 | MCP | 9 | 7 | 🔽 |
+| 25 | Observability / tracing | 7 | 9 | 🔼 |
+| 26 | Plugin system | 8 | 8 | 🟰 |
+| 27 | Smart tool selection | 9 | 8 | 🔽 |
+| 28 | Web dashboard | 4 | 9 | 🔼 |
+| 29 | Web auth / multi-user | 5 | 7 | 🔼 |
+| 30 | Deploy backends | 10 | 7 | 🔽 |
+| 31 | Số lượng tool | 7 | 10 | 🔼 |
+| 32 | Ops (health/sessions/usage) | 7 | 8 | 🔼 |
+| 33 | CI / test coverage | 6 | 9 | 🔼 |
+| 34 | Hệ sinh thái + model riêng | 10 | 4 | 🔽 |
+| 35 | Độ chín production | 10 | 5 | 🔽 |
+| 36 | Tài liệu | 8 | 8 | 🟰 |
+| | **TỔNG** | **296/360 (8.22)** | **281/360 (7.81)** | |
+
+**Kết quả:** Hismes thắng 12 · hòa 7 · thua 17. Khoảng cách 0.41 điểm.
+
+Hai hạng mục Hermes dẫn xa nhất — **Hệ sinh thái + model riêng** (10 vs 4) và **Độ chín
+production** (10 vs 5) — **không thuộc kiến trúc** mà đến từ quy mô Nous Research và thời
+gian vận hành thật. Nếu loại 2 hạng mục đó, điểm **kiến trúc thuần** gần như ngang nhau
+(Hermes 276 vs Hismes 272 trên 340). Hismes vượt rõ ở: web dashboard, observability,
+RAG, số lượng tool, CI/test, planner/collab, cron, ops.
