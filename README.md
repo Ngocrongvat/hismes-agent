@@ -266,7 +266,7 @@ bền vững trong volume `hismes-data` (memory DB + skill học được).
 | Web | `src/hismes/web/server.py` | Dashboard stdlib http.server: SPA + REST + **SSE streaming** |
 | RAG ingest | `src/hismes/memory/ingest.py` | Chunk tài liệu → memory; retrieval qua FTS5 |
 | Scheduler | `src/hismes/scheduler/` | Cron job nền — **bền vững ra đĩa**, tự khôi phục |
-| MCP | `src/hismes/mcp/` | Client stdio JSON-RPC, nạp tool ngoài |
+| MCP | `src/hismes/mcp/` | Client (nạp tool ngoài) + **Server** (expose 223 tool qua stdio) |
 | CLI | `src/hismes/cli/main.py` | REPL + slash command |
 
 ## Sử dụng bằng code
@@ -287,7 +287,7 @@ print(agent.stats())
 ## Kiểm thử
 
 ```bash
-PYTHONPATH=src python -m pytest tests/ -q     # 226 test, offline
+PYTHONPATH=src python -m pytest tests/ -q     # 238 test, offline
 ```
 
 ## Giấy phép

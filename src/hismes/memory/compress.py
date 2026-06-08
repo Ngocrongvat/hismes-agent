@@ -23,18 +23,24 @@ def heuristic_summary(messages: list[dict], max_chars: int = 600) -> str:
 
 
 class ContextCompressor:
-    def __init__(self, provider=None, keep_recent: int = 6, threshold: int = 20):
+    def __init__(self, provider=None, keep_recent: int = 6, threshold: int = 20,
+                 keep_first: int = 2):
         self.provider = provider
         self.keep_recent = keep_recent
         self.threshold = threshold
+        self.keep_first = keep_first   # giữ vài lượt đầu (ngữ cảnh nhiệm vụ)
 
     def maybe_compress(self, history: list[dict]) -> list[dict]:
-        """Nếu history dài hơn threshold → tóm tắt phần cũ, giữ phần gần nhất."""
+        """Dài hơn threshold → giữ lượt đầu (task) + tóm tắt phần giữa + lượt gần nhất."""
         if len(history) <= self.threshold:
             return history
-        old, recent = history[:-self.keep_recent], history[-self.keep_recent:]
-        summary = self.summarize(old)
-        return [{"role": "system", "content": f"[Tóm tắt hội thoại trước] {summary}"}] + recent
+        first = history[:self.keep_first]
+        recent = history[-self.keep_recent:]
+        middle = history[self.keep_first:-self.keep_recent]
+        if not middle:
+            return history
+        summary = self.summarize(middle)
+        return first + [{"role": "system", "content": f"[Tóm tắt phần giữa] {summary}"}] + recent
 
     def summarize(self, messages: list[dict]) -> str:
         if self.provider is not None and getattr(self.provider, "name", "") != "echo":

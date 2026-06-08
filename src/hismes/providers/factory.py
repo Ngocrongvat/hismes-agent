@@ -10,13 +10,17 @@ from .retry import RetryProvider
 
 def build_provider(config) -> LLMProvider:
     """config: hismes.config.Config"""
-    # Anthropic native nếu chọn rõ provider=anthropic + có key
-    if getattr(config, "provider", "") == "anthropic" and config.api_key:
-        from .anthropic import AnthropicProvider
-        return RetryProvider(
-            AnthropicProvider(api_key=config.api_key, model=config.model),
-            max_retries=getattr(config, "max_retries", 3),
-            min_interval=getattr(config, "min_interval", 0.0))
+    # Adapter native nếu chọn rõ provider + có key
+    prov_name = getattr(config, "provider", "")
+    if config.api_key and prov_name in ("anthropic", "gemini"):
+        if prov_name == "anthropic":
+            from .anthropic import AnthropicProvider
+            inner = AnthropicProvider(api_key=config.api_key, model=config.model)
+        else:
+            from .gemini import GeminiProvider
+            inner = GeminiProvider(api_key=config.api_key, model=config.model)
+        return RetryProvider(inner, max_retries=getattr(config, "max_retries", 3),
+                             min_interval=getattr(config, "min_interval", 0.0))
     prov = OpenAICompatProvider(
         base_url=config.base_url, api_key=config.api_key, model=config.model
     )

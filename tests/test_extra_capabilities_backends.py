@@ -82,10 +82,18 @@ def test_browser_fetch_real():
         srv.shutdown()
 
 
-def test_web_search_unconfigured():
+def test_web_search_default_duckduckgo(monkeypatch):
     reg = ToolRegistry(); register_capabilities(reg)
+    import hismes.tools.capabilities as cap
+    monkeypatch.delenv("HISMES_SEARCH_URL", raising=False)
+    # chặn mạng: trả HTML rỗng → backend duckduckgo, results rỗng (không crash)
+    class R:
+        def read(self): return b""
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+    monkeypatch.setattr(cap.urllib.request, "urlopen", lambda *a, **k: R())
     out = reg.call("web_search", {"query": "x"})
-    assert out["results"] == [] and "note" in out
+    assert out["backend"] == "duckduckgo" and out["results"] == []
 
 
 # ── Exec backends ──
@@ -126,11 +134,12 @@ def test_compressor_keeps_short_history():
 
 
 def test_compressor_compresses_long_history():
-    c = ContextCompressor(threshold=20, keep_recent=6)
+    c = ContextCompressor(threshold=20, keep_recent=6, keep_first=2)
     hist = [{"role": "user", "content": str(i)} for i in range(40)]
     out = c.maybe_compress(hist)
-    assert out[0]["role"] == "system" and "Tóm tắt" in out[0]["content"]
-    assert len(out) == 7   # 1 tóm tắt + 6 gần nhất
+    assert out[0]["content"] == "0"            # giữ lượt đầu (task context)
+    assert any(m["role"] == "system" and "Tóm tắt" in m["content"] for m in out)
+    assert len(out) == 9   # 2 đầu + 1 tóm tắt + 6 gần nhất
 
 
 def test_compress_tool_registered(agent):

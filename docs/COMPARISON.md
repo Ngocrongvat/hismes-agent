@@ -92,16 +92,16 @@ cần SDK thương mại. Đây là vấn đề quy mô đội ngũ và thời g
 | 12 | Streaming | 8 | 9 | 🔼 |
 | 13 | Multi-platform gateway | 9 | 9 | 🟰 |
 | 14 | Terminal TUI | 9 | 7 | 🔽 |
-| 15 | Media providers (search/image/tts/browser) | 9 | 6 | 🔽 |
-| 16 | Context compression | 9 | 7 | 🔽 |
-| 17 | LLM adapters native | 10 | 7 | 🔽 |
+| 15 | Media providers (search/image/tts/browser) | 9 | 7 | 🔽 |
+| 16 | Context compression | 9 | 8 | 🔽 |
+| 17 | LLM adapters native | 10 | 8 | 🔽 |
 | 18 | Model metadata | 9 | 7 | 🔽 |
 | 19 | Secret sources | 8 | 6 | 🔽 |
 | 20 | Cron / scheduled | 8 | 9 | 🔼 |
 | 21 | Subagents / distributed | 9 | 7 | 🔽 |
 | 22 | Multi-agent collaboration | 7 | 8 | 🔼 |
 | 23 | Multi-step planner | 7 | 8 | 🔼 |
-| 24 | MCP | 9 | 7 | 🔽 |
+| 24 | MCP (client + server) | 9 | 9 | 🟰 |
 | 25 | Observability / tracing | 7 | 9 | 🔼 |
 | 26 | Plugin system | 8 | 8 | 🟰 |
 | 27 | Smart tool selection | 9 | 8 | 🔽 |
@@ -114,9 +114,9 @@ cần SDK thương mại. Đây là vấn đề quy mô đội ngũ và thời g
 | 34 | Hệ sinh thái + model riêng | 10 | 4 | 🔽 |
 | 35 | Độ chín production | 10 | 5 | 🔽 |
 | 36 | Tài liệu | 8 | 8 | 🟰 |
-| | **TỔNG** | **296/360 (8.22)** | **281/360 (7.81)** | |
+| | **TỔNG** | **296/360 (8.22)** | **286/360 (7.94)** | |
 
-**Kết quả:** Hismes thắng 12 · hòa 7 · thua 17. Khoảng cách 0.41 điểm.
+**Kết quả:** Hismes thắng 12 · hòa 9 · thua 15. Khoảng cách rút còn 0.28 điểm (sau khi bổ sung MCP server, Gemini adapter, web_search DuckDuckGo, context compression nâng cao).
 
 Hai hạng mục Hermes dẫn xa nhất — **Hệ sinh thái + model riêng** (10 vs 4) và **Độ chín
 production** (10 vs 5) — **không thuộc kiến trúc** mà đến từ quy mô Nous Research và thời

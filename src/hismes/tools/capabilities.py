@@ -50,23 +50,42 @@ def register_capabilities(registry) -> None:
               "max_chars": {"type": "integer"}}, "required": ["url"]},
              browser_fetch, dangerous=True))
 
-    # ── Web search (backend cấu hình qua HISMES_SEARCH_URL kiểu SearXNG/JSON) ──
-    def web_search(query: str, limit: int = 5) -> dict:
-        base = os.getenv("HISMES_SEARCH_URL")  # vd https://searx.example/search
-        if not base:
-            return {"note": "chưa cấu hình HISMES_SEARCH_URL", "query": query, "results": []}
+    # ── Web search: SearXNG (HISMES_SEARCH_URL) hoặc DuckDuckGo HTML mặc định ──
+    def _searxng(base, query, limit):
         url = f"{base}?{urllib.parse.urlencode({'q': query, 'format': 'json'})}"
+        with urllib.request.urlopen(url, timeout=20) as r:
+            data = json.loads(r.read().decode())
+        return [{"title": x.get("title"), "url": x.get("url"),
+                 "snippet": x.get("content", "")[:200]}
+                for x in (data.get("results") or [])[:limit]]
+
+    def _duckduckgo(query, limit):
+        url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": query})
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 Hismes"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            html_text = r.read().decode(errors="replace")
+        results = []
+        for m in re.finditer(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>',
+                             html_text, re.S):
+            href = html.unescape(m.group(1))
+            if "uddg=" in href:  # DDG redirect → lấy URL thật
+                q = urllib.parse.parse_qs(urllib.parse.urlsplit(href).query)
+                href = q.get("uddg", [href])[0]
+            results.append({"title": _strip_html(m.group(2)), "url": href, "snippet": ""})
+            if len(results) >= limit:
+                break
+        return results
+
+    def web_search(query: str, limit: int = 5) -> dict:
+        base = os.getenv("HISMES_SEARCH_URL")
         try:
-            with urllib.request.urlopen(url, timeout=20) as r:
-                data = json.loads(r.read().decode())
-            results = [{"title": x.get("title"), "url": x.get("url"),
-                        "snippet": x.get("content", "")[:200]}
-                       for x in (data.get("results") or [])[:limit]]
-            return {"query": query, "results": results}
+            results = _searxng(base, query, limit) if base else _duckduckgo(query, limit)
+            return {"query": query, "results": results,
+                    "backend": "searxng" if base else "duckduckgo"}
         except Exception as e:
             return {"error": str(e), "query": query, "results": []}
 
-    add(Tool("web_search", "Tìm kiếm web (cần HISMES_SEARCH_URL, vd SearXNG).",
+    add(Tool("web_search", "Tìm kiếm web (DuckDuckGo mặc định; SearXNG nếu có HISMES_SEARCH_URL).",
              {"type": "object", "properties": {"query": {"type": "string"},
               "limit": {"type": "integer"}}, "required": ["query"]},
              web_search, dangerous=True))
