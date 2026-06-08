@@ -13,6 +13,9 @@ Lệnh:
     hismes plan "..."   # Lập kế hoạch + thực thi, in từng bước
     hismes collab "..." # Nhiều vai cùng thảo luận một nhiệm vụ
     hismes traces       # Xem span đã ghi ra đĩa
+    hismes version      # In phiên bản
+    hismes doctor       # Chẩn đoán hệ thống (exit 1 nếu có vấn đề)
+    hismes sessions     # Liệt kê phiên hội thoại
 """
 
 from __future__ import annotations
@@ -164,6 +167,18 @@ def main(argv: list[str] | None = None) -> int:
         import json
         from ..memory.consolidate import Consolidator
         print(json.dumps(Consolidator(agent.store).run(), ensure_ascii=False))
+    elif cmd == "version":
+        from .. import __version__
+        print(f"Hismes Agent {__version__}")
+    elif cmd == "doctor":
+        import json
+        h = agent.health()
+        print(json.dumps(h, indent=2, ensure_ascii=False))
+        agent.close()
+        return 0 if h["ok"] else 1
+    elif cmd == "sessions":
+        for s in agent.store.sessions():
+            print(f"  {s['session']:16} {s['messages']:4} tin")
     elif cmd == "traces":
         import json
         print(json.dumps(agent.tracer.load_persisted(limit=50), indent=2, ensure_ascii=False))

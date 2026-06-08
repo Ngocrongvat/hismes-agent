@@ -40,6 +40,8 @@ và [Semantic Versioning](https://semver.org).
 - Gateway 5 nền tảng (Telegram/Discord/Slack/Signal/WhatsApp) + WebSocket RFC 6455.
 - Web dashboard: SSE chat, session search, graph viz, traces, token auth.
 - Cron bền vững, plugin system, secret sources, TUI multiline + autocomplete.
+- Ops: health/doctor, session management (list/delete), usage tracking (token
+  ước lượng), .env auto-load, context-aware skill selection.
 - Skills pack (11 SKILL.md).
 
 ### Fixed

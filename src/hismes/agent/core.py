@@ -125,6 +125,37 @@ class Agent:
             action_resolver=self._make_cron_action,
         )
         self.scheduler.load()
+        # Theo dõi sử dụng (ước lượng token/chi phí)
+        self.usage = {"llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0}
+
+    # ── Usage tracking (ước lượng ~4 ký tự/token) ──
+    def _track_usage(self, messages, tool_schemas, result_text: str) -> None:
+        prompt_chars = sum(len(str(m.get("content") or "")) for m in messages)
+        prompt_chars += sum(len(str(t)) for t in (tool_schemas or []))
+        self.usage["llm_calls"] += 1
+        self.usage["prompt_tokens"] += prompt_chars // 4
+        self.usage["completion_tokens"] += len(result_text or "") // 4
+
+    # ── Health/doctor: chẩn đoán hệ thống ──
+    def health(self) -> dict:
+        import os
+        checks = {}
+        checks["provider"] = {"name": self.provider.name,
+                              "configured": self.provider.name != "echo"}
+        checks["memory_fts5"] = self.store._fts
+        checks["data_dir_writable"] = os.access(self.config.data_dir, os.W_OK)
+        checks["tools"] = len(self.tools)
+        checks["skills"] = len(self.skills.all())
+        checks["plugins"] = list(self.plugins)
+        checks["cron_jobs"] = len(self.scheduler.list())
+        problems = []
+        if not checks["provider"]["configured"]:
+            problems.append("Chưa cấu hình LLM (đang dùng EchoProvider offline)")
+        if not checks["memory_fts5"]:
+            problems.append("SQLite không có FTS5 — tìm kiếm dùng LIKE fallback")
+        if not checks["data_dir_writable"]:
+            problems.append(f"Không ghi được data_dir: {self.config.data_dir}")
+        return {"ok": not problems, "problems": problems, "checks": checks}
 
     # ── System prompt động (chèn skill index + profile) ──
     def _system_prompt(self, query: str | None = None) -> str:
@@ -163,6 +194,7 @@ class Agent:
                     messages, tools=tool_schemas, model=self.config.model,
                     temperature=self.config.temperature,
                 )
+            self._track_usage(messages, tool_schemas, result.text)
             if not result.wants_tools:
                 final_text = result.text
                 emit(AgentEvent("text", {"text": final_text}))
@@ -283,6 +315,7 @@ class Agent:
             "plugins": list(self.plugins),
             "memory_links": self.store.link_count(),
             "trace": self.tracer.stats(),
+            "usage": self.usage,
             "memory": self.store.stats(),
         }
 

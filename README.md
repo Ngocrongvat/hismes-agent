@@ -154,6 +154,19 @@ def reverse_text(text): return {"reversed": text[::-1]}
 
 Tự nạp lúc khởi động; thấy trong `agent.plugins`. Có sẵn `plugins/example_plugin.py`.
 
+## Vận hành (health · sessions · usage)
+
+```bash
+PYTHONPATH=src python -m hismes.cli.main doctor     # chẩn đoán (exit 1 nếu có vấn đề)
+PYTHONPATH=src python -m hismes.cli.main sessions   # liệt kê phiên hội thoại
+PYTHONPATH=src python -m hismes.cli.main version
+```
+
+- `agent.health()` / web `GET /api/health`: provider, FTS5, data dir, đếm tool/skill/plugin/cron.
+- `agent.store.sessions()` / web `GET /api/sessions`: phiên gần đây + số tin; `delete_session(id)`.
+- `agent.usage` / `stats()["usage"]`: ước lượng llm_calls + prompt/completion tokens.
+- `.env` (cwd) tự nạp vào môi trường (không ghi đè biến đã có).
+
 ## Web auth (multi-user)
 
 ```bash
@@ -274,7 +287,7 @@ print(agent.stats())
 ## Kiểm thử
 
 ```bash
-PYTHONPATH=src python -m pytest tests/ -q     # 216 test, offline
+PYTHONPATH=src python -m pytest tests/ -q     # 226 test, offline
 ```
 
 ## Giấy phép

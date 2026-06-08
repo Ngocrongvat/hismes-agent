@@ -172,6 +172,10 @@ def make_handler(agent, auth_token: str | None = None):
                 return self._json([{"name": n} for n in agent.tools.names()])
             if route == "/api/traces":
                 return self._json(agent.tracer.recent(limit=50))
+            if route == "/api/sessions":
+                return self._json(agent.store.sessions())
+            if route == "/api/health":
+                return self._json(agent.health())
             if route == "/api/graph":
                 return self._json(_graph_data(agent))
             if route == "/api/plan/stream":

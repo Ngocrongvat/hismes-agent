@@ -13,6 +13,29 @@ from pathlib import Path
 
 DEFAULT_DATA_DIR = os.getenv("HISMES_DATA_DIR", str(Path.home() / ".hismes"))
 
+_dotenv_loaded = False
+
+
+def _load_dotenv(path: str = ".env") -> None:
+    """Nạp file .env (cwd) vào os.environ; KHÔNG ghi đè biến đã có. Chạy một lần."""
+    global _dotenv_loaded
+    if _dotenv_loaded:
+        return
+    _dotenv_loaded = True
+    p = Path(path)
+    if not p.exists():
+        return
+    try:
+        for line in p.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, _, v = line.partition("=")
+            k, v = k.strip(), v.strip().strip('"\'')
+            os.environ.setdefault(k, v)
+    except OSError:
+        pass
+
 
 @dataclass
 class Config:
@@ -38,6 +61,7 @@ class Config:
     max_skills_in_prompt: int = 15  # số skill liên quan chèn vào system prompt
 
     def __post_init__(self) -> None:
+        _load_dotenv()   # nạp .env (cwd) vào env nếu có, không ghi đè biến sẵn có
         if self.api_key is None:
             self.api_key = (
                 os.getenv("HISMES_API_KEY")

@@ -216,6 +216,20 @@ class MemoryStore:
         ).fetchall()
         return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
 
+    def sessions(self, limit: int = 50) -> list[dict]:
+        """Danh sách phiên gần đây: id, số tin, thời điểm cuối."""
+        rows = self.db.execute(
+            """SELECT session, COUNT(*) AS messages, MAX(created_at) AS last_ts
+               FROM messages GROUP BY session ORDER BY last_ts DESC LIMIT ?""",
+            (limit,)).fetchall()
+        return [{"session": r["session"], "messages": r["messages"],
+                 "last_ts": r["last_ts"]} for r in rows]
+
+    def delete_session(self, session: str) -> int:
+        cur = self.db.execute("DELETE FROM messages WHERE session=?", (session,))
+        self.db.commit()
+        return cur.rowcount
+
     def search_messages(self, query: str, limit: int = 10) -> list[dict]:
         if self._fts:
             try:
