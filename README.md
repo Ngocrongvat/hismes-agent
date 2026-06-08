@@ -290,6 +290,12 @@ print(agent.stats())
 PYTHONPATH=src python -m pytest tests/ -q     # 238 test, offline
 ```
 
+## Tài liệu
+
+- [Hướng dẫn sử dụng chi tiết](docs/GUIDE.md) — 16 phần: cài đặt, cấu hình, CLI, API, bộ nhớ/RAG, tools/skills, MCP, gateway, web, triển khai, sự cố.
+- [So sánh & chấm điểm vs Hermes](docs/COMPARISON.md)
+- [CHANGELOG](CHANGELOG.md)
+
 ## Giấy phép
 
 MIT.
