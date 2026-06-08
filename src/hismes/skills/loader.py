@@ -63,12 +63,34 @@ class SkillLibrary:
     def all(self) -> list[Skill]:
         return list(self._skills.values())
 
-    def index_text(self) -> str:
-        """Bản tóm tắt skill để chèn vào system prompt."""
+    def search(self, query: str, limit: int = 12) -> list[Skill]:
+        """Xếp hạng skill theo độ trùng từ khóa với (tên + mô tả)."""
+        qt = set(re.findall(r"\w+", (query or "").lower(), re.UNICODE))
+        if not qt:
+            return list(self._skills.values())[:limit]
+        scored = []
+        for s in self._skills.values():
+            st = set(re.findall(r"\w+", (s.name + " " + s.description).lower(), re.UNICODE))
+            overlap = len(qt & st)
+            if overlap:
+                scored.append((overlap, s))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        return [s for _, s in scored[:limit]]
+
+    def index_text(self, query: str | None = None, limit: int | None = None) -> str:
+        """Tóm tắt skill để chèn system prompt. Có query → chỉ liệt kê skill liên quan
+        (tránh phình prompt khi có nhiều skill)."""
         if not self._skills:
             return ""
-        lines = ["Available skills (procedural memory):"]
-        for s in self._skills.values():
+        if query is not None and limit and len(self._skills) > limit:
+            chosen = self.search(query, limit=limit)
+            header = (f"Relevant skills ({len(chosen)}/{len(self._skills)}; "
+                      "dùng search_capabilities/skill khác nếu cần):")
+        else:
+            chosen = list(self._skills.values())
+            header = "Available skills (procedural memory):"
+        lines = [header]
+        for s in chosen:
             lines.append(f"- {s.name}: {s.description}")
         return "\n".join(lines)
 

@@ -3,7 +3,7 @@
 ![CI](https://github.com/OWNER/hismes-agent/actions/workflows/ci.yml/badge.svg)
 
 Self-improving AI agent framework — **learning loop**, **persistent memory**
-(SQLite FTS5), **skills system** (45 skills, agentskills.io / `SKILL.md`), **multi-platform
+(SQLite FTS5), **skills system** (91 skills, agentskills.io / `SKILL.md`), **multi-platform
 gateway**, **cron scheduler**, và **MCP client**. Kiến trúc lấy cảm hứng từ
 [Hermes Agent của NousResearch](https://github.com/NousResearch/hermes-agent);
 đây là **bản hiện thực gốc, độc lập** (không dùng source của họ).
@@ -274,7 +274,7 @@ print(agent.stats())
 ## Kiểm thử
 
 ```bash
-PYTHONPATH=src python -m pytest tests/ -q     # 212 test, offline
+PYTHONPATH=src python -m pytest tests/ -q     # 216 test, offline
 ```
 
 ## Giấy phép

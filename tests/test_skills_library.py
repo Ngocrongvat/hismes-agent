@@ -17,7 +17,34 @@ def agent():
 
 
 def test_skill_library_size(agent):
-    assert len(agent.skills.all()) >= 40
+    assert len(agent.skills.all()) >= 85
+
+
+def test_no_duplicate_skill_names(agent):
+    names = [s.name for s in agent.skills.all()]
+    assert len(names) == len(set(names))
+
+
+def test_skill_search_relevance(agent):
+    hits = agent.skills.search("kubernetes terraform cloud deploy", limit=10)
+    names = {s.name for s in hits}
+    assert "kubernetes-deploy" in names or "terraform-iac" in names
+
+
+def test_system_prompt_bounded_with_query(agent):
+    import re
+    sp = agent._system_prompt("triển khai kubernetes lên cloud")
+    n = len(re.findall(r"^- ", sp, re.M))
+    assert n <= agent.config.max_skills_in_prompt + 1
+    assert "kubernetes-deploy" in sp
+
+
+def test_new_skill_categories(agent):
+    names = {s.name for s in agent.skills.all()}
+    expected = {"python-best-practices", "kubernetes-deploy", "feature-engineering",
+                "oauth-setup", "roadmap-planning", "legal-contract-review",
+                "incident-postmortem", "i18n-setup"}
+    assert expected <= names
 
 
 def test_all_skills_have_metadata(agent):

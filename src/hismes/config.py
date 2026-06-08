@@ -35,6 +35,7 @@ class Config:
     min_interval: float = 0.0       # giây tối thiểu giữa các lần gọi LLM (rate limit)
     compress_threshold: int = 40    # nén hội thoại khi lịch sử vượt ngưỡng này
     max_tools_per_call: int = 24    # số tool gửi cho LLM mỗi lượt (0 = tất cả)
+    max_skills_in_prompt: int = 15  # số skill liên quan chèn vào system prompt
 
     def __post_init__(self) -> None:
         if self.api_key is None:

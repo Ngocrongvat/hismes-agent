@@ -127,9 +127,10 @@ class Agent:
         self.scheduler.load()
 
     # ── System prompt động (chèn skill index + profile) ──
-    def _system_prompt(self) -> str:
+    def _system_prompt(self, query: str | None = None) -> str:
         parts = [self.config.system_prompt]
-        idx = self.skills.index_text()
+        idx = self.skills.index_text(
+            query=query, limit=getattr(self.config, "max_skills_in_prompt", 15))
         if idx:
             parts.append(idx)
         name = self.store.get_profile("name")
@@ -149,7 +150,7 @@ class Agent:
 
         history = self.compressor.maybe_compress(
             self.store.session_history(session, limit=60))
-        messages = [{"role": "system", "content": self._system_prompt()}]
+        messages = [{"role": "system", "content": self._system_prompt(user_input)}]
         messages.extend(history)
 
         from .tool_select import select_tool_schemas
@@ -206,7 +207,7 @@ class Agent:
         emit = on_event or (lambda e: None)
         self.store.log_message(session, "user", user_input)
 
-        messages = [{"role": "system", "content": self._system_prompt()}]
+        messages = [{"role": "system", "content": self._system_prompt(user_input)}]
         messages.extend(self.compressor.maybe_compress(
             self.store.session_history(session, limit=60)))
         from .tool_select import select_tool_schemas

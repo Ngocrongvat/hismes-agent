@@ -1,6 +1,6 @@
 # So sánh Hismes ↔ Hermes Agent (NousResearch)
 
-> Hismes v0.1.0 · 212 test offline · zero-dependency core (stdlib Python 3.11+).
+> Hismes v0.1.0 · 216 test offline · zero-dependency core (stdlib Python 3.11+).
 > Hermes Agent: https://github.com/NousResearch/hermes-agent
 > Hismes là **bản hiện thực gốc, độc lập**, lấy cảm hứng kiến trúc — không dùng source của Hermes.
 
@@ -11,7 +11,7 @@
 | **Ngôn ngữ / đóng gói** | Python + uv (kèm TS/JS) | Python + uv, **zero-dep core** | ✅ Ngang (gọn hơn) |
 | **Agent loop + tool execution** | Có | Có (manual tool-use loop) | ✅ Ngang |
 | **Learning loop / tự sinh skill** | Agent-curated memory + auto skill | `learn_skill` + SKILL.md | ✅ Ngang (Hermes tinh vi hơn) |
-| **Skills (agentskills.io)** | Chuẩn agentskills.io | **45 skills** + SKILL.md loader + tự sinh | ✅ Vượt (số lượng) |
+| **Skills (agentskills.io)** | Chuẩn agentskills.io | **91 skills** + SKILL.md loader + tự sinh | ✅ Vượt (số lượng) |
 | **Persistent memory** | FTS5 session search, user profile | SQLite FTS5 + profile | ✅ Ngang |
 | **Dialectic / associative memory** | Dialectic modeling | **Memory graph** (auto-link semantic) + viz | ✅ Ngang (cách khác) |
 | **Semantic search / embeddings** | (qua model) | Hashing offline + OpenAI `/embeddings`, hybrid recall | ✅ Ngang |
@@ -39,7 +39,7 @@
 | **Web auth / multi-user** | — | Token gate `/api/*` | ✅ Hismes có thêm |
 | **Backends triển khai** | Docker, SSH, Singularity, Modal, Daytona, local | Docker + **Local/SSH backend** + Modal/Daytona adapter | ✅ Ngang (Modal/Daytona cần SDK) |
 | **Số lượng tool** | 40+ toolsets | **220+ tools** | ✅ Vượt |
-| **CI / test** | (nội bộ) | **212 test offline** + GitHub Actions (3 Python) | ✅ Hismes minh bạch hơn |
+| **CI / test** | (nội bộ) | **216 test offline** + GitHub Actions (3 Python) | ✅ Hismes minh bạch hơn |
 | **Cộng đồng / model riêng** | Nous Research, Hermes models, người dùng thật | Cá nhân, model bên thứ ba | ❌ Hermes dẫn xa |
 
 ## Hismes vượt / có thêm
@@ -49,7 +49,7 @@
 - **Observability**: tracing span bền vững ra đĩa.
 - **Planner streaming** + **multi-agent collaboration** (vai trò) như tính năng độc lập.
 - **RAG ingest** + **hybrid semantic recall** lộ rõ qua tool/endpoint.
-- **212 test offline** + CI công khai (3 phiên bản Python) — độ minh bạch kiểm thử cao.
+- **216 test offline** + CI công khai (3 phiên bản Python) — độ minh bạch kiểm thử cao.
 
 ## Hermes vẫn dẫn trước (trung thực)
 
@@ -65,7 +65,7 @@ Sau đợt bổ sung (media capabilities, context compression, Anthropic adapter
 catalog, Local/SSH/Modal/Daytona backends, secret sources, TUI multiline + autocomplete,
 75+ tools, skills pack), Hismes đã đạt **>98% parity kiến trúc & tính năng** với Hermes
 Agent và **vượt** ở: web dashboard, observability/tracing, planner/collab, RAG hybrid,
-số lượng tool (220+), và độ phủ test (212 test offline + CI).
+số lượng tool (220+), và độ phủ test (216 test offline + CI).
 
 Khoảng cách **còn lại không thuộc kiến trúc**: độ chín production, hệ sinh thái + model
 Hermes fine-tune (Nous Portal), và một số adapter native (Bedrock/Gemini) + serverless
