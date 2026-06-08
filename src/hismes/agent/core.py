@@ -65,6 +65,12 @@ class Agent:
         register_devops(self.tools)
         register_science(self.tools)
         register_productivity(self.tools, data_dir=self.config.data_dir)
+        from ..tools.convert import register_convert
+        from ..tools.validate import register_validate
+        from ..tools.colorgeo import register_colorgeo
+        register_convert(self.tools)
+        register_validate(self.tools)
+        register_colorgeo(self.tools)
         # Secret resolver (env + secrets.json)
         from ..secrets import SecretResolver
         self.secrets = SecretResolver(self.config.data_dir)

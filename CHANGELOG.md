@@ -5,7 +5,7 @@ và [Semantic Versioning](https://semver.org).
 
 ## [0.2.0] - 2026-06-08
 
-### Added — Tools (40+ → 180+)
+### Added — Tools (40+ → 220+)
 - **Community pack**: git, file_search/grep, sqlite_query, json_path, flatten_json,
   text_diff/similarity, summarize_extractive, detect_language, sentiment,
   word_frequency, parse_url/rss, extract_links, jwt_decode, hmac_sha256,

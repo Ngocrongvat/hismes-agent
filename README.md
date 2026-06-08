@@ -8,7 +8,7 @@ gateway**, **cron scheduler**, và **MCP client**. Kiến trúc lấy cảm hứ
 [Hermes Agent của NousResearch](https://github.com/NousResearch/hermes-agent);
 đây là **bản hiện thực gốc, độc lập** (không dùng source của họ).
 
-- **180+ tools** (text/data/hash/math/web/media) + capability registries (web_search,
+- **220+ tools** (text/data/hash/math/web/media) + capability registries (web_search,
   image_gen, tts, transcription, browser_fetch) + execution backends (Local/SSH/Modal/Daytona).
 - **Lõi zero-dependency** — chỉ stdlib Python 3.11+ (kể cả SQLite FTS5, HTTP, MCP).
 - **Model-flexible** — bất kỳ endpoint OpenAI-compatible: OpenAI, OpenRouter, hoặc
@@ -274,7 +274,7 @@ print(agent.stats())
 ## Kiểm thử
 
 ```bash
-PYTHONPATH=src python -m pytest tests/ -q     # 185 test, offline
+PYTHONPATH=src python -m pytest tests/ -q     # 207 test, offline
 ```
 
 ## Giấy phép
