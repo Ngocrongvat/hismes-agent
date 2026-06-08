@@ -49,10 +49,16 @@ class Agent:
         from ..tools.capabilities import register_capabilities
         from ..exec_.backends import register_exec_tool
         from ..tools.community import register_community
+        from ..tools.finance import register_finance
+        from ..tools.nlp import register_nlp
+        from ..tools.automation import register_automation
         register_extra(self.tools)
         register_capabilities(self.tools)
         register_exec_tool(self.tools)
         register_community(self.tools, workdir=self.config.data_dir)
+        register_finance(self.tools)
+        register_nlp(self.tools)
+        register_automation(self.tools)
         # Secret resolver (env + secrets.json)
         from ..secrets import SecretResolver
         self.secrets = SecretResolver(self.config.data_dir)
