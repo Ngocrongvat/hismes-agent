@@ -292,7 +292,7 @@ PYTHONPATH=src python -m pytest tests/ -q     # 238 test, offline
 
 ## Tài liệu
 
-- [Hướng dẫn sử dụng chi tiết](docs/GUIDE.md) — 16 phần: cài đặt, cấu hình, CLI, API, bộ nhớ/RAG, tools/skills, MCP, gateway, web, triển khai, sự cố.
+- [Hướng dẫn sử dụng chi tiết](docs/GUIDE.md) — **có phần "Dành cho người mới bắt đầu"** + thuật ngữ giải thích đơn giản, rồi 16 phần chuyên sâu (cài đặt, cấu hình, CLI, API, bộ nhớ/RAG, tools/skills, MCP, gateway, web, triển khai, sự cố).
 - [So sánh & chấm điểm vs Hermes](docs/COMPARISON.md)
 - [CHANGELOG](CHANGELOG.md)
 

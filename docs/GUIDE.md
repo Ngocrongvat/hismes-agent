@@ -1,10 +1,17 @@
 # Hướng dẫn sử dụng chi tiết — Hismes Agent
 
+> **Mới dùng lần đầu?** Bỏ qua các con số kỹ thuật bên dưới và đọc thẳng phần
+> [**0. Dành cho người mới bắt đầu**](#0-dành-cho-người-mới-bắt-đầu) — có hướng dẫn
+> từng bước và bảng [thuật ngữ](#thuật-ngữ-giải-thích-đơn-giản). Các phần 1–16 dành
+> cho khi bạn muốn đi sâu.
+
 > Hismes Agent v0.2.0 · 223 tools · 91 skills · 238 test offline · zero-dependency core (stdlib Python 3.11+).
 > Kiến trúc lấy cảm hứng từ [Hermes Agent (NousResearch)](https://github.com/NousResearch/hermes-agent);
 > bản hiện thực gốc, độc lập, MIT.
 
 ## Mục lục
+- [Dành cho người mới bắt đầu](#0-dành-cho-người-mới-bắt-đầu) ← **bắt đầu ở đây**
+- [Thuật ngữ (giải thích đơn giản)](#thuật-ngữ-giải-thích-đơn-giản)
 1. [Cài đặt](#1-cài-đặt)
 2. [Cấu hình LLM](#2-cấu-hình-llm)
 3. [Các chế độ chạy (CLI)](#3-các-chế-độ-chạy-cli)
@@ -21,6 +28,108 @@
 14. [Triển khai (Docker)](#14-triển-khai-docker)
 15. [Cấu hình (Config) đầy đủ](#15-cấu-hình-config-đầy-đủ)
 16. [Khắc phục sự cố](#16-khắc-phục-sự-cố)
+
+---
+
+## 0. Dành cho người mới bắt đầu
+
+### Hismes là gì? (giải thích trong 30 giây)
+Hismes là một **trợ lý AI** chạy trên máy bạn. Bạn nhắn cho nó bằng tiếng Việt/Anh,
+nó **trả lời** và có thể **tự dùng công cụ** (tính toán, đọc file, tìm web…), **nhớ**
+những gì bạn nói, và làm theo các **quy trình mẫu** có sẵn. Nó không lưu mật khẩu/khóa
+ra đĩa và hỏi phép trước khi làm việc nguy hiểm.
+
+> Bạn **không cần** đăng ký gì để thử: chạy được ngay ở chế độ offline (sẽ trả lời
+> đơn giản kiểu "tiếng vọng"). Muốn nó **thông minh thật** thì cắm một "khóa API" (xem Bước 3).
+
+### Bạn cần chuẩn bị gì?
+1. **Python 3.11 trở lên**. Kiểm tra bằng cách mở Terminal/CMD và gõ:
+   ```bash
+   python --version
+   ```
+   Nếu báo lỗi hoặc thấp hơn 3.11, tải tại https://www.python.org/downloads/ rồi cài.
+2. **Tải mã nguồn Hismes** về một thư mục (giải nén hoặc `git clone`).
+
+### Bước 1 — Mở thư mục dự án trong Terminal
+```bash
+cd đường/dẫn/tới/hismes-agent
+```
+(Windows: mở thư mục trong File Explorer, gõ `cmd` vào thanh địa chỉ rồi Enter.)
+
+### Bước 2 — Chạy thử lần đầu (không cần cài gì)
+```bash
+# Windows
+set PYTHONPATH=src && python -m hismes.cli.main
+
+# macOS / Linux
+PYTHONPATH=src python -m hismes.cli.main
+```
+Bạn sẽ thấy dấu nhắc `You>`. Gõ thử:
+```
+You> tính giúp 12 * 8 + 5
+```
+Lúc này (chưa có khóa API) nó chạy chế độ offline nên trả lời đơn giản — **bình thường**.
+Gõ `/exit` để thoát.
+
+### Bước 3 — Cho Hismes "bộ não" thật (tùy chọn nhưng nên làm)
+Hismes cần một **mô hình ngôn ngữ (LLM)** để trả lời thông minh. Bạn lấy một **khóa API**
+từ một nhà cung cấp, ví dụ [OpenRouter](https://openrouter.ai) (hỗ trợ rất nhiều model).
+Tạo file tên `.env` trong thư mục dự án với nội dung:
+```
+HISMES_BASE_URL=https://openrouter.ai/api/v1
+HISMES_MODEL=anthropic/claude-3.5-sonnet
+HISMES_API_KEY=sk-...   ← dán khóa của bạn vào đây
+```
+Hismes **tự đọc file `.env`** khi khởi động. Chạy lại Bước 2 — giờ nó trả lời thật sự.
+
+> 💡 Không có khóa? Bạn vẫn dùng được mọi **công cụ** (máy tính, đổi đơn vị, mã hóa…)
+> vì chúng chạy hoàn toàn trên máy. Chỉ phần "trò chuyện thông minh" mới cần khóa.
+
+### Bước 4 — Thử giao diện web (dễ dùng hơn dòng lệnh)
+```bash
+PYTHONPATH=src python -m hismes.cli.main web
+```
+Mở trình duyệt vào **http://127.0.0.1:8800** — có ô chat, xem skills/tools, đồ thị bộ nhớ.
+
+### Bạn có thể nhờ Hismes làm gì? (ví dụ gõ thẳng)
+- "Ghi nhớ: tôi tên Ngọc, thích Python" → rồi sau hỏi "tôi tên gì?"
+- "Đổi 5 km sang dặm" · "mã hóa base64 chuỗi xin chào"
+- "tính tiền trả góp 100 triệu, 12%/năm, 12 tháng"
+- "lập kế hoạch ra mắt một website" (nó sẽ chia thành các bước)
+
+### 3 điều nên biết về an toàn
+1. **Khóa API chỉ nằm trong bộ nhớ tạm**, không bị ghi ra file cấu hình.
+2. Các việc **nguy hiểm** (chạy lệnh hệ thống, xóa/ghi file, gọi mạng) sẽ **hỏi phép** trước.
+3. Khi mở web ra Internet, hãy bật mật khẩu: đặt biến `HISMES_WEB_TOKEN=...`.
+
+### Gặp trục trặc?
+Chạy lệnh chẩn đoán — nó nói cho bạn biết thiếu gì:
+```bash
+PYTHONPATH=src python -m hismes.cli.main doctor
+```
+Xem thêm bảng [Khắc phục sự cố](#16-khắc-phục-sự-cố) ở cuối.
+
+---
+
+## Thuật ngữ (giải thích đơn giản)
+
+| Thuật ngữ | Nghĩa dễ hiểu |
+|---|---|
+| **Agent** | "Trợ lý AI" — thứ bạn đang trò chuyện và nhờ việc |
+| **LLM** | Mô hình ngôn ngữ lớn — "bộ não" giúp agent hiểu và trả lời |
+| **API key (khóa API)** | Mã bí mật để dùng LLM của nhà cung cấp (như "vé vào cửa") |
+| **Provider** | Nhà cung cấp LLM (OpenAI, OpenRouter, Anthropic, Google Gemini…) |
+| **Tool (công cụ)** | Một việc cụ thể agent tự làm được: tính toán, đọc file, tìm web… |
+| **Skill (kỹ năng)** | Một **quy trình mẫu** gồm các bước cho việc hay gặp (vd "viết test") |
+| **Session (phiên)** | Một cuộc trò chuyện riêng; mỗi phiên có bộ nhớ riêng |
+| **Memory (bộ nhớ)** | Nơi agent lưu thông tin để nhớ lâu dài giữa các lần chat |
+| **RAG** | Cho agent "đọc" tài liệu của bạn rồi trả lời dựa trên đó |
+| **MCP** | Chuẩn để các agent/công cụ kết nối, chia sẻ tool cho nhau |
+| **Gateway** | Cầu nối để agent nhận/trả tin qua Telegram, Discord, Slack… |
+| **CLI** | Giao diện dòng lệnh (gõ lệnh trong Terminal) |
+| **REPL** | Chế độ trò chuyện tương tác: gõ — nhận trả lời — gõ tiếp |
+| **Token** | Đơn vị văn bản LLM xử lý; càng nhiều token càng tốn chi phí |
+| **`.env`** | File chứa cấu hình/khóa, đặt ở thư mục dự án, agent tự đọc |
 
 ---
 
