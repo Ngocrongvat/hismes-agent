@@ -1,6 +1,6 @@
 # Hismes Agent
 
-![CI](https://github.com/OWNER/hismes-agent/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/Ngocrongvat/hismes-agent/actions/workflows/ci.yml/badge.svg)
 
 Self-improving AI agent framework — **learning loop**, **persistent memory**
 (SQLite FTS5), **skills system** (91 skills, agentskills.io / `SKILL.md`), **multi-platform
