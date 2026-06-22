@@ -5,7 +5,7 @@ và [Semantic Versioning](https://semver.org).
 
 ## [0.2.0] - 2026-06-08
 
-### Added — Tools (40+ → 220+)
+### Added — Tools (40+ → 223)
 - **Community pack**: git, file_search/grep, sqlite_query, json_path, flatten_json,
   text_diff/similarity, summarize_extractive, detect_language, sentiment,
   word_frequency, parse_url/rss, extract_links, jwt_decode, hmac_sha256,
@@ -42,7 +42,12 @@ và [Semantic Versioning](https://semver.org).
 - Cron bền vững, plugin system, secret sources, TUI multiline + autocomplete.
 - Ops: health/doctor, session management (list/delete), usage tracking (token
   ước lượng), .env auto-load, context-aware skill selection.
-- Skills pack (11 SKILL.md).
+- **MCP server** (expose 223 tool qua JSON-RPC stdio) + MCP client.
+- **Gemini native adapter** (bên cạnh OpenAI-compatible + Anthropic).
+- **web_search** backend DuckDuckGo mặc định (+ SearXNG khi cấu hình).
+- Context compression nâng cao (giữ lượt đầu + tóm tắt giữa + gần nhất).
+- **91 skills** (SKILL.md) + chọn lọc theo ngữ cảnh; thêm convert/validate/colorgeo
+  tool pack.
 
 ### Fixed
 - Thread-safe MemoryStore (per-thread SQLite + WAL) cho subagent/gateway.
@@ -52,7 +57,7 @@ và [Semantic Versioning](https://semver.org).
 ### Infrastructure
 - Multi-stage Dockerfile + docker-compose (web + gateway profile).
 - CI GitHub Actions (Python 3.11/3.12/3.13 + Docker build).
-- **185 test offline**, zero-dependency core.
+- **238 test offline**, zero-dependency core.
 
 ## [0.1.0]
 - Initial: agent loop, memory (FTS5), skills, tools, CLI, MCP, gateway (Telegram), web.
